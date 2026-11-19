@@ -1,0 +1,40 @@
+# circle-plugins
+
+Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh 自己的插件、DS Bot 同一种形态），
+最终由 circle-agent 镜像里的 `@circle/dsh-bundle` 挂进 circle profile。整体架构见 [circle-docs/architecture.md](../circle-docs/architecture.md)。
+
+## 已有的插件
+
+| 插件 | 作用 |
+|---|---|
+| [`gmail/`](gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
+
+## 计划中的插件
+
+| 插件 | 作用 | 可参考 |
+|---|---|---|
+| 凭证代理 | 模型只拿句柄；需要时向 circle-server 换取；填入浏览器或环境变量时校验 origin；发给模型前脱敏 | DS Bot `secrets.js` |
+| 浏览器 | Playwright；登录、验证码交给用户接管（走卡片） | DS Bot `browser/` |
+| 更多 connectors | Gmail 之后的 Google 日历、GitHub 等；第三方服务可以按服务端下发的配置挂 MCP，加只读开关 | DS Bot `connectors/` |
+| 记忆 | 长期记忆、每轮回顾、整理 | DS Bot `memory*.js` |
+| context steward | 超长单会话：原地压缩或写交接说明 | DS Bot `parts.js`、`steward.js` |
+| 校园场景 | NTU 登录、订座、选课提醒等 skills 和工具 | — |
+
+## 约定
+
+- 一个插件一个 npm 包，导出 cordis 插件（`name`、`inject`、`apply(ctx, config)`），在 `package.json` 里声明 `engines.dsh`。
+- 先查 dsh 是否已有同类插件（dsh 有约 90 个），能用 patch 调整就不重写。
+- 从 DS Bot 移植的代码要保留 Apache-2.0 版权声明并注明修改。
+
+## 怎么进镜像（临时做法）
+
+circle-agent 构建镜像时把本 repo 作为一个额外的构建上下文（`--build-context circle-plugins=../circle-plugins`，compose 里是 `additional_contexts`），
+把每个插件复制进镜像，用 `dsh plugin --profile circle add file:…` 装进 profile，再由 `@circle/dsh-bundle` 的 `cordis.patch.yml` 用 `insert` 挂上
+（这些插件没有声明 `dsh.bundle`，dsh 只把它们装成普通依赖，不会自己挂载）。所以构建 circle-agent 镜像时，本 repo 要放在它旁边。
+
+这是为了先跑通 Gmail 选的最省事的办法，不代表下面的待定项已经决定。
+
+## 待定
+
+- 包管理与发布：私有 npm registry，或镜像构建时直接从本 repo 安装（现在用的是后者的一个简单版本，见上一节）。
+- 插件要依赖第三方包时怎么装（现在的 Gmail 插件没有依赖）。

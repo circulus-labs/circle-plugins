@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-gmail",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Circle's Gmail connector for dsh: search, read and send the user's mail. Tokens come from the Circle gateway; sending always asks the user.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "UNLICENSED"
+}
