@@ -1,0 +1,14 @@
+{
+  "name": "circle-plugins",
+  "private": true,
+  "description": "Circle's own dsh plugins and connectors, one npm package each under packages/.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "pnpm -r test"
+  }
+}

@@ -7,7 +7,9 @@ Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh �
 
 | 插件 | 作用 |
 |---|---|
-| [`gmail/`](gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
+| [`packages/gmail/`](packages/gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
+
+| [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 提醒事项（日程）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间。在 Circle 里列表存在网关，客户端的"日程"面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
 
 ## 计划中的插件
 
@@ -20,6 +22,17 @@ Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh �
 | context steward | 超长单会话：原地压缩或写交接说明 | DS Bot `parts.js`、`steward.js` |
 | 校园场景 | NTU 登录、订座、选课提醒等 skills 和工具 | — |
 
+## 仓库结构
+
+pnpm workspaces，一个插件一个包，都在 `packages/` 下：
+
+```bash
+pnpm install
+pnpm test        # 跑所有插件的测试
+```
+
+插件现在都没有第三方依赖，也没有互相依赖：几个插件共用的"找网关、带 agent 凭证"那十几行各自复制了一份（`gmail/lib/connectors.js`、`reminders/lib/store.js`）。等"插件依赖怎么装"定下来（见下面的待定），再抽成共用包。
+
 ## 约定
 
 - 一个插件一个 npm 包，导出 cordis 插件（`name`、`inject`、`apply(ctx, config)`），在 `package.json` 里声明 `engines.dsh`。
@@ -29,7 +42,7 @@ Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh �
 ## 怎么进镜像（临时做法）
 
 circle-agent 构建镜像时把本 repo 作为一个额外的构建上下文（`--build-context circle-plugins=../circle-plugins`，compose 里是 `additional_contexts`），
-把每个插件复制进镜像，用 `dsh plugin --profile circle add file:…` 装进 profile，再由 `@circle/dsh-bundle` 的 `cordis.patch.yml` 用 `insert` 挂上
+把每个插件（`packages/<名字>`）复制进镜像，用 `dsh plugin --profile circle add file:…` 装进 profile，再由 `@circle/dsh-bundle` 的 `cordis.patch.yml` 用 `insert` 挂上
 （这些插件没有声明 `dsh.bundle`，dsh 只把它们装成普通依赖，不会自己挂载）。所以构建 circle-agent 镜像时，本 repo 要放在它旁边。
 
 这是为了先跑通 Gmail 选的最省事的办法，不代表下面的待定项已经决定。
