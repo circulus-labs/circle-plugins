@@ -101,6 +101,38 @@ test('OpenAlex abstracts are rebuilt from the inverted index; DOIs lose their pr
   assert.equal(r.pdfUrl, 'https://oa/x.pdf')
 })
 
+test('search keys come from dsh credentials when there is a service, read at each search', async () => {
+  // Placeholders, not real keys.
+  const store = { OPENALEX_API_KEY: 'test-openalex-placeholder' }
+  const asked = []
+  const workspace = mkdtempSync(join(tmpdir(), 'circle-papers-'))
+  const web = fakeWeb([
+    ['https://api.openalex.org/works', () => Response.json({ results: [] })],
+    ['https://api.semanticscholar.org/', (_url, init) => (asked.push(init.headers?.['x-api-key'] ?? null), Response.json({ data: [] }))],
+    ['https://export.arxiv.org/api/query', () => new Response('<feed></feed>')],
+  ])
+  const ctx = fakeCtx()
+  ctx.get = name => (name === 'credentials' ? { resolve: async ref => (store[ref] ? { value: store[ref], source: 'file' } : undefined) } : undefined)
+  // The environment has a different Semantic Scholar key: with a credentials service, the service decides.
+  apply(ctx, {}, { env: { CIRCLE_WORKSPACE: workspace, SEMANTIC_SCHOLAR_API_KEY: 'env-placeholder' }, fetch: web.http, run: fakeRun })
+  try {
+    const first = await ctx.call('papers_search', { query: 'attention' })
+    assert.doesNotMatch(first, /OPENALEX_API_KEY is not set/)
+    const openalex = web.seen.find(u => u.startsWith('https://api.openalex.org/'))
+    assert.equal(new URL(openalex).searchParams.get('api_key'), 'test-openalex-placeholder')
+    assert.deepEqual(asked, [null], 'the service has no Semantic Scholar key, so none is sent')
+
+    // Set later (the user saves it in Circle): the next search uses it, no restart.
+    store.SEMANTIC_SCHOLAR_API_KEY = 'test-s2-placeholder'
+    delete store.OPENALEX_API_KEY
+    const second = await ctx.call('papers_search', { query: 'attention' })
+    assert.match(second, /OPENALEX_API_KEY is not set/)
+    assert.deepEqual(asked, [null, 'test-s2-placeholder'])
+  } finally {
+    rmSync(workspace, { recursive: true, force: true })
+  }
+})
+
 test('merging: one record per paper across sources, gaps filled, highest citation count kept', () => {
   const s2 = [{ title: 'Attention is all you need', authors: [], year: 2017, venue: 'NeurIPS', type: '', abstract: '', citations: 100, doi: '', url: 'u', pdfUrl: '', arxivId: '1706.03762', sources: ['semantic_scholar'] }]
   const ax = [{ title: 'Attention Is All You Need', authors: ['A'], year: 2017, venue: 'arXiv', type: 'preprint', abstract: 'abs', citations: null, doi: '', url: '', pdfUrl: 'https://arxiv.org/pdf/1706.03762', arxivId: '1706.03762', sources: ['arxiv'] }]

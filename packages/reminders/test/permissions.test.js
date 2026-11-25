@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { TOOLS as PAPER_TOOLS } from '../../papers/lib/index.js'
+import { KEYS as PAPER_KEYS, TOOLS as PAPER_TOOLS } from '../../papers/lib/index.js'
 import { apply, TOOLS } from '../lib/index.js'
 
 const GATEWAY = 'http://gateway:8081'
@@ -63,7 +63,7 @@ const setup = (world, now = () => 0) => {
 
 const reminders = tools => [{ id: 'reminders', enabled: true, tools: { ...Object.fromEntries(Object.entries(TOOLS).map(([n, t]) => [n, t.defaultPolicy])), ...tools } }]
 
-test('both TOOLS tables match the gateway catalog', () => {
+test('both TOOLS tables, and the papers KEYS, match the gateway catalog', () => {
   // The gateway is a sibling repo; compare against its source so a rename on either side fails here.
   let catalog
   try {
@@ -84,6 +84,9 @@ test('both TOOLS tables match the gateway catalog', () => {
       assert.ok(line.includes(`defaultPolicy: '${spec.defaultPolicy}'`), `${name}: default differs`)
     }
   }
+  const papersBlock = catalog.slice(catalog.indexOf("id: 'papers'"), catalog.indexOf("id: 'reminders'"))
+  const declared = [...papersBlock.matchAll(/name: '([A-Z0-9_]+)'/g)].map(m => m[1])
+  assert.deepEqual(declared, PAPER_KEYS, 'the keys the gateway lets users set are the ones the plugin reads')
 })
 
 test('defaults apply until the gateway answers: everything offered, delete asks', async () => {

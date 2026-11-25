@@ -34,6 +34,13 @@ export const TOOLS = {
   papers_save_translation: { title: '存译文', access: 'write', defaultPolicy: 'allow' },
 }
 
+/**
+ * Keys for the search sources (see sources.js), by credential name. In Circle the user sets them on
+ * the plugin's settings page; they land in dsh's credential store, which also falls back to the
+ * environment. Must match the keys in the gateway's plugin catalog.
+ */
+export const KEYS = ['OPENALEX_API_KEY', 'SEMANTIC_SCHOLAR_API_KEY']
+
 const MAX_PAGES_PER_READ = 8
 const MAX_CHARS_PER_READ = 60_000
 const FIRST_PAGE_CHARS = 6_000
@@ -88,6 +95,26 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
   }
   const { register } = enforcePluginSettings(ctx, { id: 'papers', label: '文献', tools: TOOLS, settings: pluginSettingsFromEnv(env, http, now), describe })
 
+  /**
+   * The search keys right now: dsh's credentials service when there is one (the store, then the
+   * environment, like a model key), else the plain environment. Read per search, so a key set in
+   * Circle works without a restart. A failed lookup only means searching without that key.
+   */
+  const searchKeys = async () => {
+    const credentials = ctx.get?.('credentials')
+    const out = {}
+    for (const name of KEYS) {
+      let value
+      try {
+        value = credentials ? (await credentials.resolve(name))?.value : env[name]
+      } catch (error) {
+        logger?.warn?.(`could not read ${name} from the credential store: ${error.message}`)
+      }
+      if (typeof value === 'string' && value.trim()) out[name] = value.trim()
+    }
+    return out
+  }
+
   const guard = async fn => {
     try {
       return await fn()
@@ -133,7 +160,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
           maxResults: args.max_results,
           yearFrom: args.year_from,
           yearTo: args.year_to,
-          env,
+          env: await searchKeys(),
           signal: exec.signal,
         })
         return formatResults(records, status)
