@@ -5,15 +5,34 @@
 // That agent handed whole PDFs to Claude and used its Citations feature. dsh's models take
 // text, so here the plugin extracts each page's text (poppler's pdftotext, see pdf.js) and
 // marks it "=== p.N ===" so the model can cite pages itself as [p.N].
+//
+// In Circle the user can turn the plugin off and set each tool to allow / ask / deny
+// (Settings → 插件 → 文献); see ./permissions.js.
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { Library, LibraryError } from './library.js'
 import { gatewayMirrorFromEnv } from './mirror.js'
+import { enforcePluginSettings, pluginSettingsFromEnv } from './permissions.js'
 import { looksLikePdf, pageTexts, parsePages, PdfError, pdfInfo, runCommand } from './pdf.js'
 import { arxivMetadata, ALL_SOURCES, formatResults, search, SourceUnavailable } from './sources.js'
 
 export const name = 'circle-papers'
 export const inject = ['tools']
+
+/**
+ * The tools, how much they change, and the policy until the user picks one in Circle. Must match
+ * the gateway's plugin catalog (circle-gateway `gateway/src/plugins.ts`). All allowed by default:
+ * the writes only add to the library in the workspace, and still go through the Auto review.
+ */
+export const TOOLS = {
+  papers_search: { title: '搜索论文', access: 'read', defaultPolicy: 'allow' },
+  papers_read: { title: '阅读论文', access: 'read', defaultPolicy: 'allow' },
+  papers_library: { title: '查看文献库', access: 'read', defaultPolicy: 'allow' },
+  papers_translation_style: { title: '读取翻译规范', access: 'read', defaultPolicy: 'allow' },
+  papers_load: { title: '收入文献库', access: 'write', defaultPolicy: 'allow' },
+  papers_save_note: { title: '存阅读笔记', access: 'write', defaultPolicy: 'allow' },
+  papers_save_translation: { title: '存译文', access: 'write', defaultPolicy: 'allow' },
+}
 
 const MAX_PAGES_PER_READ = 8
 const MAX_CHARS_PER_READ = 60_000
@@ -60,6 +79,15 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
     }
   }
 
+  // The approval card names what the call is about, where the arguments say.
+  const describe = exec => {
+    const args = exec.arguments ?? {}
+    const pick = (...keys) => keys.map(k => args[k]).find(v => typeof v === 'string' && v.trim())?.trim().slice(0, 80)
+    const what = pick('title', 'paper_title', 'paper', 'source', 'query')
+    return what ? `${TOOLS[exec.name].title}：「${what}」` : TOOLS[exec.name].title
+  }
+  const { register } = enforcePluginSettings(ctx, { id: 'papers', label: '文献', tools: TOOLS, settings: pluginSettingsFromEnv(env, http, now), describe })
+
   const guard = async fn => {
     try {
       return await fn()
@@ -72,7 +100,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
 
   // ---- find --------------------------------------------------------------------------------
 
-  ctx.tools.register({
+  register({
     name: 'papers_search',
     description:
       'Search scholarly databases for papers: title, authors, year, venue, citation count, abstract, and an open-access PDF link when there is one. ' +
@@ -114,7 +142,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
 
   // ---- load --------------------------------------------------------------------------------
 
-  ctx.tools.register({
+  register({
     name: 'papers_load',
     description:
       "Add a paper's PDF to the user's paper library (a papers/ folder in the workspace) and show its first page. " +
@@ -222,7 +250,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
 
   // ---- read --------------------------------------------------------------------------------
 
-  ctx.tools.register({
+  register({
     name: 'papers_read',
     description:
       `Read pages of a paper in the library, as text marked "=== p.N ===" per page (up to ${MAX_PAGES_PER_READ} pages per call; call again for more). ` +
@@ -273,7 +301,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
 
   // ---- library -----------------------------------------------------------------------------
 
-  ctx.tools.register({
+  register({
     name: 'papers_library',
     description:
       "List the user's paper library (id, title, pages, source), plus the reading notes and translations saved so far. " +
@@ -306,7 +334,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
 
   // ---- notes and translations --------------------------------------------------------------
 
-  ctx.tools.register({
+  register({
     name: 'papers_save_note',
     description:
       'Save reading notes as a Markdown file in the library (papers/notes/). Use it when the user asks to keep notes or save a summary. ' +
@@ -333,7 +361,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
       }),
   })
 
-  ctx.tools.register({
+  register({
     name: 'papers_save_translation',
     description:
       'Save a side-by-side translation (original paragraph, then its translation) of part of a paper; repeated calls for the same paper append to one file in papers/translations/. ' +
@@ -385,7 +413,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
       }),
   })
 
-  ctx.tools.register({
+  register({
     name: 'papers_translation_style',
     description:
       "The user's translation style guide for papers (sentence patterns, word choices, fixed term translations). Read it before every translation and follow it strictly. " +

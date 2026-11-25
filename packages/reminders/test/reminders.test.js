@@ -17,7 +17,8 @@ const exec = () => ({ signal: new AbortController().signal })
 
 function fakeCtx() {
   const tools = new Map()
-  return { tools: { register: def => tools.set(def.name, def) }, call: (name, args) => tools.get(name).execute(args, exec()), tools_: tools }
+  // `on` only records: these tests drive the tools directly; permissions.test.js covers the gate.
+  return { tools: { register: def => tools.set(def.name, def) }, on: () => () => {}, call: (name, args) => tools.get(name).execute(args, exec()), tools_: tools }
 }
 
 /** Just enough of the gateway's /v1/agent/reminders. */

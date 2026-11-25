@@ -18,6 +18,8 @@ function fakeCtx() {
   const tools = new Map()
   return {
     tools: { register: def => tools.set(def.name, def) },
+    // Only records: these tests drive the tools directly; the gate is covered in ../reminders/test/permissions.test.js.
+    on: () => () => {},
     call: (name, args) => tools.get(name).execute(args, exec()),
     names: () => [...tools.keys()],
     tool: name => tools.get(name),
