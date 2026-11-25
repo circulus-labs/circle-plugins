@@ -8,7 +8,7 @@ Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh �
 | 插件 | 作用 |
 |---|---|
 | [`packages/gmail/`](packages/gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
-
+| [`packages/papers/`](packages/papers/README.md)（`@circle/dsh-papers`） | 论文阅读：多源找文献（Semantic Scholar / OpenAlex / arXiv）、把 PDF 收进工作区的文献库、按页读并在回答里标 `[p.N]`、存阅读笔记和中英对照译文。读 PDF 用镜像里的 poppler（`pdftotext`），是"插件依赖怎么装"定下来之前的临时做法 |
 | [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 提醒事项（日程）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间。在 Circle 里列表存在网关，客户端的"日程"面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
 
 ## 计划中的插件
