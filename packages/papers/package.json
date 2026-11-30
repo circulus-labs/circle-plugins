@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-papers",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Paper reading for dsh: find papers in Semantic Scholar / OpenAlex / arXiv, load PDFs into a library in the workspace, read them page by page with page numbers to cite, and save notes and side-by-side translations.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "license": "UNLICENSED"
+}

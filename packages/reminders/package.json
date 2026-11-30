@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-reminders",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The user's reminders (to-do list, with or without a due day or time) for dsh. In Circle the list lives on the gateway, shows in the client's 日程 panel, and timed reminders come back to the agent when due; in plain dsh it is a local JSON file.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "UNLICENSED"
+}
