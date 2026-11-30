@@ -3,14 +3,25 @@
 Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh 自己的插件、DS Bot 同一种形态），
 最终由 circle-agent 镜像里的 `@circle/dsh-bundle` 挂进 circle profile。整体架构见 [circle-docs/architecture.md](../circle-docs/architecture.md)。
 
+## 部署和运行
+
+插件打包在 agent 镜像里，不单独部署。启动整套（端到端加密）见 [circle-gateway 的 README](../circle-gateway/README.md#部署和运行)。改了插件之后，重建 agent 镜像并更新容器：
+
+```bash
+(cd ../circle-agent && docker build --build-context circle-plugins=../circle-plugins --build-context circle-gateway=../circle-gateway -t circle-agent:e2e .)
+(cd ../circle-gateway && docker compose -f compose.e2e.yaml up -d)
+```
+
+不用 Docker 的测试：`pnpm install && pnpm test`。
+
 ## 已有的插件
 
 | 插件 | 作用 |
 |---|---|
-| [`packages/gmail/`](packages/gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
+| [`packages/gmail/`](packages/gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector（**端到端模式还不能授权，只在 v1 可用**）：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
 | [`packages/papers/`](packages/papers/README.md)（`@circle/dsh-papers`） | 论文阅读：多源找文献（Semantic Scholar / OpenAlex / arXiv）、把 PDF 收进工作区的文献库、按页读并在回答里标 `[p.N]`、存阅读笔记和中英对照译文。读 PDF 用镜像里的 poppler（`pdftotext`），是"插件依赖怎么装"定下来之前的临时做法 |
 | [`packages/browser/`](packages/browser/README.md)（`@circle/dsh-browser`） | agent 的浏览器和网站密钥：打开网页、按引用操作、截图，按句柄把密钥填进绑定的网站。只是 circle-agent browserd 的薄客户端，模型看不到密钥值（见 circle-docs/browser-secrets.md） |
-| [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 提醒事项（日程）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间。在 Circle 里列表存在网关，客户端的"日程"面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
+| [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 提醒事项（日程）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间。在 Circle 里列表存在 home（v1 是网关），客户端的"日程"面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
 
 ## 计划中的插件
 
@@ -34,7 +45,7 @@ pnpm test        # 跑所有插件的测试
 
 ## 用户的插件设置（权限）
 
-在 Circle 里，用户可以在客户端的 设置 → 插件 里关掉一个插件，或者给每个工具设 允许 / 先问我 / 不允许，和连接器的工具一样。设置存在网关上（`GET /v1/agent/plugins`），插件用 `lib/permissions.js` 读取并执行：
+在 Circle 里，用户可以在客户端的 设置 → 插件 里关掉一个插件，或者给每个工具设 允许 / 先问我 / 不允许，和连接器的工具一样。设置存在 home（v1 是网关）里（`GET /v1/agent/plugins`），插件用 `lib/permissions.js` 读取并执行：
 
 - 关掉的插件、设成「不允许」的工具，模型根本看不到
 - 「先问我」每次都弹审批卡片，卡片上写明要做什么（比如"删除日程：「交报告」"）
