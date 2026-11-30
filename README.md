@@ -9,14 +9,13 @@ Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh �
 |---|---|
 | [`packages/gmail/`](packages/gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
 | [`packages/papers/`](packages/papers/README.md)（`@circle/dsh-papers`） | 论文阅读：多源找文献（Semantic Scholar / OpenAlex / arXiv）、把 PDF 收进工作区的文献库、按页读并在回答里标 `[p.N]`、存阅读笔记和中英对照译文。读 PDF 用镜像里的 poppler（`pdftotext`），是"插件依赖怎么装"定下来之前的临时做法 |
+| [`packages/browser/`](packages/browser/README.md)（`@circle/dsh-browser`） | agent 的浏览器和网站密钥：打开网页、按引用操作、截图，按句柄把密钥填进绑定的网站。只是 circle-agent browserd 的薄客户端，模型看不到密钥值（见 circle-docs/browser-secrets.md） |
 | [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 提醒事项（日程）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间。在 Circle 里列表存在网关，客户端的"日程"面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
 
 ## 计划中的插件
 
 | 插件 | 作用 | 可参考 |
 |---|---|---|
-| 凭证代理 | 模型只拿句柄；需要时向 circle-server 换取；填入浏览器或环境变量时校验 origin；发给模型前脱敏 | DS Bot `secrets.js` |
-| 浏览器 | Playwright；登录、验证码交给用户接管（走卡片） | DS Bot `browser/` |
 | 更多 connectors | Gmail 之后的 Google 日历、GitHub 等；第三方服务可以按服务端下发的配置挂 MCP，加只读开关 | DS Bot `connectors/` |
 | 记忆 | 长期记忆、每轮回顾、整理 | DS Bot `memory*.js` |
 | context steward | 超长单会话：原地压缩或写交接说明 | DS Bot `parts.js`、`steward.js` |

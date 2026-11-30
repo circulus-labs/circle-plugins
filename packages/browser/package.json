@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The agent's browser and the user's site credentials as dsh tools: a thin client of Circle's browserd, which keeps Chromium and the credentials out of the model's reach.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "UNLICENSED"
+}
