@@ -32,6 +32,22 @@ pnpm test        # 跑所有插件的测试
 
 插件现在都没有第三方依赖，也没有互相依赖：几个插件共用的"找网关、带 agent 凭证"那十几行各自复制了一份（`gmail/lib/connectors.js`、`reminders/lib/store.js`）。等"插件依赖怎么装"定下来（见下面的待定），再抽成共用包。
 
+## 用户的插件设置（权限）
+
+在 Circle 里，用户可以在客户端的 设置 → 插件 里关掉一个插件，或者给每个工具设 允许 / 先问我 / 不允许，和连接器的工具一样。设置存在网关上（`GET /v1/agent/plugins`），插件用 `lib/permissions.js` 读取并执行：
+
+- 关掉的插件、设成「不允许」的工具，模型根本看不到
+- 「先问我」每次都弹审批卡片，卡片上写明要做什么（比如"删除日程：「交报告」"）
+- 「允许」的读取类工具直接执行；写入和删除类仍交给 Auto 审查，和没有这个设置之前一样
+
+每个插件的 `TOOLS` 表（工具名、标题、`access`、默认权限）要和网关的 `gateway/src/plugins.ts` 一致，`reminders/test/permissions.test.js` 会对照检查。默认权限保持加设置之前的行为，只有删除日程默认先问。
+
+`permissions.js` 在 papers 和 reminders 里各有一份、内容相同（同上面"没有共用包"的原因），改的时候两份一起改。不在 Circle 里（环境里没有网关地址）时这一层不起作用。
+
+新插件要加进设置页：在网关的插件目录里加一项，在插件里加 `TOOLS` 表，用 `enforcePluginSettings` 返回的 `register` 注册工具。
+
+已知：`pnpm test` 里 gmail、reminders 的 `node --test test/` 在 Node 24 上找不到测试（目录参数不再支持），要用 `node --test "test/*.test.js"`。这是原来就有的问题，这次没改。
+
 ## 约定
 
 - 一个插件一个 npm 包，导出 cordis 插件（`name`、`inject`、`apply(ctx, config)`），在 `package.json` 里声明 `engines.dsh`。

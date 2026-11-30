@@ -5,13 +5,29 @@
 // in the client's 日程 panel, and when a timed reminder comes due the gateway sends the agent a
 // <circle-reminder> message so it can remind the user. Elsewhere (plain dsh) it is a JSON file
 // (config `file`, default `$DSH_HOME/circle-reminders.json`) and nothing fires on its own.
+//
+// In Circle the user can turn the plugin off and set each tool to allow / ask / deny
+// (Settings → 插件 → 日程); see ./permissions.js.
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { enforcePluginSettings, pluginSettingsFromEnv } from './permissions.js'
 import { FileStore, gatewayStoreFromEnv, StoreError } from './store.js'
 import { DueError, localDay, localTime, parseDue, zoneLabel } from './time.js'
 
 export const name = 'circle-reminders'
 export const inject = ['tools']
+
+/**
+ * The tools, how much they change, and the policy until the user picks one in Circle. Must match
+ * the gateway's plugin catalog (circle-gateway `gateway/src/plugins.ts`). Deleting cannot be undone,
+ * so it asks first; everything else runs as it did before plugins had settings.
+ */
+export const TOOLS = {
+  reminders_list: { title: '查看日程', access: 'read', defaultPolicy: 'allow' },
+  reminders_add: { title: '添加日程', access: 'write', defaultPolicy: 'allow' },
+  reminders_update: { title: '修改日程', access: 'write', defaultPolicy: 'allow' },
+  reminders_delete: { title: '删除日程', access: 'delete', defaultPolicy: 'ask' },
+}
 
 const TITLE_LIMIT = 500
 const NOTES_LIMIT = 4000
@@ -38,6 +54,15 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
     ? 'When a reminder with a time comes due, Circle sends you a <circle-reminder> message and you remind the user; a reminder with only a day does not notify.'
     : 'Nothing notifies the user by itself here: reminders are only a list.'
 
+  // The approval card says which reminders, by title.
+  const describe = async exec => {
+    const ids = Array.isArray(exec.arguments?.ids) ? exec.arguments.ids.filter(id => typeof id === 'string') : []
+    if (exec.name !== 'reminders_delete' || ids.length === 0) return TOOLS[exec.name].title
+    const byId = new Map((await store.list(exec.signal)).map(r => [r.id, r.title]))
+    return `删除日程：${ids.map(id => `「${byId.get(id.trim()) ?? id}」`).join('、')}`
+  }
+  const { register } = enforcePluginSettings(ctx, { id: 'reminders', label: '日程', tools: TOOLS, settings: pluginSettingsFromEnv(env, http, now), describe })
+
   const run = async fn => {
     try {
       return await fn()
@@ -47,7 +72,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
     }
   }
 
-  ctx.tools.register({
+  register({
     name: 'reminders_list',
     description:
       "List the user's reminders (their to-do list, shown in Circle's 日程 panel): open ones with due dates, and optionally recently completed ones. " +
@@ -66,7 +91,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
     execute: (args, exec) => run(async () => formatList(await store.list(exec.signal), args ?? {}, now())),
   })
 
-  ctx.tools.register({
+  register({
     name: 'reminders_add',
     description:
       "Add reminders to the user's list, each with an optional due day or time and notes. Use it when the user asks to be reminded or wants something on their to-do list. " +
@@ -110,7 +135,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
       }),
   })
 
-  ctx.tools.register({
+  register({
     name: 'reminders_update',
     description:
       'Change one reminder: rename it, change or clear its notes or due date/time, or mark it completed (or not). ' +
@@ -144,7 +169,7 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
       }),
   })
 
-  ctx.tools.register({
+  register({
     name: 'reminders_delete',
     description: 'Delete reminders for good. To finish one, mark it completed with reminders_update instead; delete only when the user asks to remove it.',
     parameters: {

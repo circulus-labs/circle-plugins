@@ -43,7 +43,12 @@ papers/
 
 ## 找文献的 key
 
-都是可选的，放在 agent 容器的环境变量里（自部署时写进 circle-gateway 的 `.env`，compose 会交给 agent）：
+都是可选的。在 Circle 里，在客户端的 设置 → 插件 → 文献 里填：key 经网关存进 agent 容器的 dsh 凭证库（和模型的 key 一样，只能写入，界面上最多显示末 4 位，网关不保存），插件每次搜索时用 dsh 的 `credentials` 服务读取，填完马上生效，不用重启。
+
+不在 Circle 里（普通 dsh）时，`credentials` 服务会退回读环境变量，所以设成环境变量也行。
+
+（以前这里写的是"写进 circle-gateway 的 `.env`，compose 会交给 agent"：多供应商那次改动以后，compose 不再把 key 放进 agent 的环境变量，那种写法已经不起作用了。）
+
 
 | 变量 | 作用 |
 |---|---|
