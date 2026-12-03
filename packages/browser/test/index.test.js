@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { apply, NO_REVIEW } from '../lib/index.js'
+import { apply, connectorAdvice, NO_REVIEW } from '../lib/index.js'
 
 async function fakeBrowserd(handler) {
   const dir = mkdtempSync(join(tmpdir(), 'circle-browser-'))
@@ -105,6 +105,7 @@ test('secrets_request holds one request open until Circle answers, and withdraws
   // Plays the gateway's agent entry: holds each request until the test answers it.
   const held = []
   const server = createHttpServer((req, res) => {
+    if (req.method === 'GET') return res.end('{"connectors":[]}') // no connector covers these sites
     let body = ''
     req.on('data', c => (body += c))
     req.on('end', () => {
@@ -220,4 +221,64 @@ test('looking, clicking and site lookups skip the Auto review; using logins and 
   apply(kept.ctx, { autoReview: true }, { env: { CIRCLE_BROWSER_SOCKET: '/nowhere.sock' } })
   kept.ctx.on('tools/pre-execute', () => ({ kind: 'ask', reason: 'Auto review denied' }), { prepend: true })
   assert.equal((await kept.preExecute({ name: 'browser_click', args: {} })).kind, 'ask')
+})
+
+const GMAIL = { id: 'gmail', name: 'Gmail', match: 'service', available: true, status: 'connected', tools: ['gmail_search', 'gmail_read'] }
+
+test('connector advice: what to tell the model for each connector state', () => {
+  assert.equal(connectorAdvice([]), undefined)
+  assert.equal(connectorAdvice(undefined), undefined)
+  assert.match(connectorAdvice([GMAIL]), /^Gmail is connected in Circle: use gmail_search, gmail_read instead of signing in here\.\nSign-in pages check for bots/)
+  assert.match(connectorAdvice([{ ...GMAIL, status: 'expired' }]), /needs to be connected again: ask the user to reconnect it/)
+  assert.match(connectorAdvice([{ ...GMAIL, status: 'disconnected' }]), /not connected: ask the user to connect it in Circle \(设置 → 连接器\)/)
+  assert.match(connectorAdvice([{ ...GMAIL, match: 'login' }]), /^This sign-in page is shared by many services\. If what you need is in Gmail: Gmail is connected/)
+  assert.equal(connectorAdvice([{ ...GMAIL, status: 'disconnected', available: false }]), undefined, 'a connector this server cannot connect is no help')
+  assert.equal(connectorAdvice([{ ...GMAIL, tools: [] }]), undefined, 'the user turned all its tools off')
+})
+
+test('a connector comes before a password: open and secrets_list mention it, the first secrets_request answers with it', async () => {
+  const b = await fakeBrowserd(async method =>
+    method === 'secrets.list' ? { result: { site: 'https://accounts.google.com', secrets: [] } } : { result: { text: 'Google sign-in page' } },
+  )
+  // Plays the gateway's agent entry: Gmail covers Google's sites; credential requests answer at once.
+  const lookups = []
+  const cards = []
+  let lookupFails = false
+  const server = createHttpServer((req, res) => {
+    if (req.method === 'GET') {
+      const site = new URL(req.url, 'http://x').searchParams.get('site')
+      lookups.push(site)
+      if (lookupFails) return res.writeHead(404).end('{"error":"not found"}') // an older gateway
+      const origin = new URL(site).origin
+      const match = origin === 'https://mail.google.com' ? 'service' : origin === 'https://accounts.google.com' ? 'login' : undefined
+      return res.end(JSON.stringify({ connectors: match ? [{ ...GMAIL, match }] : [] }))
+    }
+    let body = ''
+    req.on('data', c => (body += c))
+    req.on('end', () => (cards.push(JSON.parse(body)), res.end('{"status":"provided","secretId":"g1","saved":false}')))
+  })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const { ctx, tools } = fakeCtx()
+  apply(ctx, {}, { env: { CIRCLE_BROWSER_SOCKET: b.path, CIRCLE_GATEWAY_URL: `ws://127.0.0.1:${server.address().port}/v1/agent`, CIRCLE_AGENT_TOKEN: 'agent-cred' } })
+
+  const opened = await tools.get('browser_open').execute({ url: 'https://mail.google.com/mail/u/0/' }, {})
+  assert.match(opened, /^Gmail is connected in Circle: use gmail_search, gmail_read[\s\S]*\n\nGoogle sign-in page$/)
+  assert.equal(await tools.get('browser_open').execute({ url: 'https://example.com' }, {}), 'Google sign-in page', 'no connector, no advice')
+
+  assert.match(await tools.get('secrets_list').execute({}, {}), /^This sign-in page is shared[\s\S]*No saved login for https:\/\/accounts\.google\.com\./)
+
+  const request = tools.get('secrets_request')
+  const first = await request.execute({ site: 'https://accounts.google.com/v3/signin', name: 'Google' }, {})
+  assert.match(first, /Gmail is connected[\s\S]*Nothing was asked\. Only if the task needs something those tools cannot do, call secrets_request again/)
+  assert.equal(cards.length, 0, 'no card the first time')
+  assert.match(await request.execute({ site: 'https://accounts.google.com/v3/signin', name: 'Google' }, {}), /handle is "g1"/)
+  assert.deepEqual(cards.map(c => c.origin), ['https://accounts.google.com'], 'the second request goes ahead')
+
+  // A gateway without the lookup (404): logins work as before.
+  lookupFails = true
+  assert.match(await request.execute({ site: 'https://mail.google.com' }, {}), /handle is "g1"/)
+  assert.equal(cards.length, 2)
+  assert.ok(lookups.includes('https://mail.google.com'))
+  server.close()
+  b.close()
 })
