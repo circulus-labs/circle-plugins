@@ -14,6 +14,14 @@ agent 的浏览器和用户的网站密钥，作为 dsh 工具。它只是一层
 | `browser_fill_secret` | 按句柄把用户名、密码或当前的两步验证码填进输入框。browserd 按元素所在 frame 的真实网址核对绑定的网站，不对就拒绝；模型看不到值，快照里显示成 `[secret:…]`。用户把这条设成“每次先问我”时先弹审批卡片 |
 | `secrets_request` | 请用户填一份没保存过的登录：Circle 在对话里弹“需要登录信息”卡片，用户在设备上填写（可选保存）。调用一直等到用户提交或跳过（请求挂在 Circle 网关上，没有轮询），返回句柄；需要 `CIRCLE_GATEWAY_URL` 和 agent 凭证 |
 
+## connector 优先
+
+大部分网站的登录页都有机器人检测，这个浏览器去输账密基本会被拦。所以输入账密之前先看 Circle 有没有覆盖这个网站的 connector（网关的 `GET /v1/agent/connectors/for-site`）：
+
+- `browser_open` 和 `secrets_list` 的结果前面加一段提示：已连接就让模型用 connector 的工具（比如 `gmail_search`），没连接就让模型请用户到 设置 → 连接器 连接，授权失效就请用户重新连接。
+- 对这样的网站，第一次 `secrets_request` 不弹卡片，只返回这段提示；15 分钟内对同一网站再调一次才弹账密卡片（connector 做不到的事，比如改 Gmail 设置）。
+- 没有 connector、网关里没有对应的 OAuth 应用、用户把 connector 的工具全设成"不允许"、或者网关太旧不认识这个接口（404）、5 秒内没回应时，一切照旧。
+
 ## 审批
 
 打开、查看、点击、输入、选择、按键、标签页、后退、滚动、截图和 `secrets_list` **不经过 dsh 的 Auto 审查**：插件在 `tools/pre-execute` 里排在 Auto 前面放行（名单是代码里的 `NO_REVIEW`，新加的工具默认要审查）。**`browser_fill_secret`、`secrets_request`、`browser_upload` 仍经过 Auto。** 不管是否经过 Auto，browserd 的规则都在：
@@ -33,4 +41,4 @@ agent 的浏览器和用户的网站密钥，作为 dsh 工具。它只是一层
 node --test test/
 ```
 
-用一个假的 browserd socket 测：没有 socket 时不注册工具、工具调用和报错、审批卡片和带令牌重试、截图存成附件、按网站查登录、哪些工具跳过 Auto 审查。
+用一个假的 browserd socket 测：没有 socket 时不注册工具、工具调用和报错、审批卡片和带令牌重试、截图存成附件、按网站查登录、哪些工具跳过 Auto 审查，以及 connector 优先：各种 connector 状态下给模型的提示、`browser_open` / `secrets_list` 带上提示、第一次 `secrets_request` 只返回提示而第二次才弹卡片、网关不认识查询接口时照旧。（Windows 上 Unix socket 不能监听，这些测试要在 Linux / macOS 或容器里跑。）
