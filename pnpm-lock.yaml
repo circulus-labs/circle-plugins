@@ -8,6 +8,10 @@ importers:
 
   .: {}
 
+  packages/browser: {}
+
+  packages/feeds: {}
+
   packages/gmail: {}
 
   packages/papers: {}

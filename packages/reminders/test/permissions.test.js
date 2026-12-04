@@ -1,9 +1,10 @@
 // The user's plugin settings from Circle (Settings → 插件), enforced in dsh: which tools are offered,
-// and what the pre-execute gate decides. permissions.js is the same file in papers and reminders;
-// this tests it through the reminders plugin, and checks both TOOLS tables.
+// and what the pre-execute gate decides. permissions.js is the same file in papers, reminders and
+// feeds; this tests it through the reminders plugin, and checks every TOOLS table.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { TOOLS as FEED_TOOLS } from '../../feeds/lib/index.js'
 import { KEYS as PAPER_KEYS, TOOLS as PAPER_TOOLS } from '../../papers/lib/index.js'
 import { apply, TOOLS } from '../lib/index.js'
 
@@ -63,7 +64,7 @@ const setup = (world, now = () => 0) => {
 
 const reminders = tools => [{ id: 'reminders', enabled: true, tools: { ...Object.fromEntries(Object.entries(TOOLS).map(([n, t]) => [n, t.defaultPolicy])), ...tools } }]
 
-test('both TOOLS tables, and the papers KEYS, match the gateway catalog', () => {
+test('the TOOLS tables, and the papers KEYS, match the gateway catalog', () => {
   // The gateway is a sibling repo; compare against its source so a rename on either side fails here.
   let catalog
   try {
@@ -74,6 +75,7 @@ test('both TOOLS tables, and the papers KEYS, match the gateway catalog', () => 
   for (const [id, tools] of [
     ['papers', PAPER_TOOLS],
     ['reminders', TOOLS],
+    ['feeds', FEED_TOOLS],
   ]) {
     const block = catalog.slice(catalog.indexOf(`id: '${id}'`))
     for (const [name, spec] of Object.entries(tools)) {
@@ -95,7 +97,7 @@ test('defaults apply until the gateway answers: everything offered, delete asks'
   for (const name of Object.keys(TOOLS)) assert.equal(await ctx.offered(name), true)
   assert.deepEqual(await run('reminders_list'), { kind: 'allow' })
   assert.deepEqual(await run('reminders_add'), { kind: 'allow' }) // through the rest of the chain (Auto), here plain allow
-  assert.deepEqual(await run('reminders_delete', { ids: ['rem_1'] }), { kind: 'ask', reason: '删除日程：「交报告」' })
+  assert.deepEqual(await run('reminders_delete', { ids: ['rem_1'] }), { kind: 'ask', reason: '删除：「交报告」' })
 })
 
 test('deny hides a tool and refuses it; ask is a card; a plugin that is off offers nothing', async () => {
@@ -109,7 +111,7 @@ test('deny hides a tool and refuses it; ask is a card; a plugin that is off offe
   const denied = await run('reminders_add')
   assert.equal(denied.kind, 'deny')
   assert.match(denied.reason, /reminders_add/)
-  assert.deepEqual(await run('reminders_update', { id: 'rem_1' }), { kind: 'ask', reason: '修改日程' })
+  assert.deepEqual(await run('reminders_update', { id: 'rem_1' }), { kind: 'ask', reason: '修改目标或定时任务' })
 
   // The gate reads the settings fresh; the offer list may lag a few seconds.
   world.plugins = [{ ...reminders({})[0], enabled: false }]

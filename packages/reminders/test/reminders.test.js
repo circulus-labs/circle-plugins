@@ -92,8 +92,8 @@ test('in Circle: the tools read and write the gateway list', async () => {
   ])
 
   const listed = await ctx.call('reminders_list', {})
-  assert.match(listed, /^Now: 2026-11-23 15:04 Mon, UTC\+08:00 \(Asia\/Singapore\)\.\nOpen \(4\):/)
-  assert.match(await ctx.call('reminders_list', { query: '牛奶' }), /Open \(1\):\n- \[ \] rem_2 · 买牛奶$/)
+  assert.match(listed, /^Now: 2026-11-23 15:04 Mon, UTC\+08:00 \(Asia\/Singapore\)\.\n目标 — the user's own to-dos \(4 open\):/)
+  assert.match(await ctx.call('reminders_list', { query: '牛奶' }), /to-dos \(1 open\):\n- \[ \] rem_2 · 买牛奶\n定时任务 — tasks you run yourself: nothing scheduled\.$/)
 
   // Reschedule to a day, clear notes, complete.
   await ctx.call('reminders_update', { id: 'rem_1', due: '2026-11-26', notes: null })
@@ -115,6 +115,47 @@ test('in Circle: the tools read and write the gateway list', async () => {
 
   gw.down = true
   await assert.rejects(ctx.call('reminders_list', {}), /gateway is unreachable/)
+})
+
+test('scheduled tasks and repeats: sent to the gateway, shown in the list, checked', async () => {
+  const gw = fakeGateway()
+  const ctx = fakeCtx()
+  apply(ctx, {}, { env: ENV, fetch: gw.fetch, now: () => NOW })
+  assert.match(ctx.tools_.get('reminders_add').description, /<circle-task>/)
+  assert.match(ctx.tools_.get('reminders_add').description, /email/)
+
+  const added = await ctx.call('reminders_add', {
+    items: [
+      { title: '早报', task: ' 汇总今天的 AI 新闻 ', due: '2026-11-24T08:00', repeat: 'weekdays' },
+      { title: '查 Kaggle 排名', task: '看 SC6117 leaderboard 有没有变化', due: '+2h' },
+    ],
+  })
+  assert.match(added, /rem_1 · 早报 · due 2026-11-24 08:00 Tue · repeats weekdays · task: 汇总今天的 AI 新闻/)
+  assert.deepEqual(gw.requests.filter(r => r.method === 'POST').map(r => r.body), [
+    { title: '早报', dueAt: Date.parse('2026-11-24T08:00:00+08:00'), task: '汇总今天的 AI 新闻', repeat: 'weekdays' },
+    { title: '查 Kaggle 排名', dueAt: NOW + 7_200_000, task: '看 SC6117 leaderboard 有没有变化' },
+  ])
+  // Tasks are listed as the agent's 定时任务, apart from the user's 目标.
+  await ctx.call('reminders_add', { items: [{ title: '交报告', due: '2026-11-25' }] })
+  assert.match(
+    await ctx.call('reminders_list', {}),
+    /目标 — the user's own to-dos \(1 open\):\n- \[ \] rem_3 · 交报告 .*\n定时任务 — tasks you run yourself \(2 upcoming\):\n- \[ \] rem_1 · 早报 .*\n- \[ \] rem_2 · 查 Kaggle 排名/,
+  )
+  assert.match(await ctx.call('reminders_list', { query: 'leaderboard' }), /rem_2 · 查 Kaggle 排名/)
+
+  // A task or a repeat needs a time; repeats are from a fixed set.
+  await assert.rejects(ctx.call('reminders_add', { items: [{ title: 'x', task: 'do it' }] }), /needs a time/)
+  await assert.rejects(ctx.call('reminders_add', { items: [{ title: 'x', due: '2026-11-25', repeat: 'daily' }] }), /needs a time/)
+  await assert.rejects(ctx.call('reminders_add', { items: [{ title: 'x', due: '+1h', repeat: 'hourly' }] }), /repeat must be one of/)
+  await assert.rejects(ctx.call('reminders_add', { items: [{ title: 'x', due: '+1h', task: 'y'.repeat(4001) }] }), /up to 4000/)
+  assert.equal(gw.requests.filter(r => r.method === 'POST').length, 3)
+
+  // Stop repeating, clear the task.
+  await ctx.call('reminders_update', { id: 'rem_1', repeat: '' })
+  assert.deepEqual(gw.requests.at(-1).body, { repeat: null })
+  await ctx.call('reminders_update', { id: 'rem_2', task: '' })
+  assert.deepEqual(gw.requests.at(-1).body, { task: null })
+  assert.match(await ctx.call('reminders_update', { id: 'rem_2', task: '改成看 Piazza' }), /task: 改成看 Piazza/)
 })
 
 test('in plain dsh: a JSON file, same rules, nothing fires', async () => {
@@ -143,11 +184,21 @@ test('in plain dsh: a JSON file, same rules, nothing fires', async () => {
     await ctx.call('reminders_update', { id: b.id, completed: false })
     assert.equal(JSON.parse(readFileSync(file, 'utf8')).reminders[1].completedAt, undefined)
     await assert.rejects(ctx.call('reminders_delete', { ids: ['rem_nope'] }), /does not exist/)
+
+    // Tasks and repeats are kept (nothing runs them here); moving to a day drops the repeat.
+    await ctx.call('reminders_add', { items: [{ title: 'C', task: 'summarize', due: '2026-11-24T09:00', repeat: 'daily' }] })
+    const c = JSON.parse(readFileSync(file, 'utf8')).reminders[2]
+    assert.deepEqual([c.task, c.repeat], ['summarize', 'daily'])
+    await ctx.call('reminders_update', { id: c.id, due: '2026-11-25' })
+    const moved = JSON.parse(readFileSync(file, 'utf8')).reminders[2]
+    assert.deepEqual([moved.task, moved.repeat, moved.dueDate], ['summarize', undefined, '2026-11-25'])
+    await ctx.call('reminders_update', { id: c.id, task: '' })
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).reminders[2].task, undefined)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
 test('an empty list reads naturally', () => {
-  assert.equal(formatList([], {}, NOW), 'Now: 2026-11-23 15:04 Mon, UTC+08:00 (Asia/Singapore).\nNo open reminders.')
+  assert.equal(formatList([], {}, NOW), 'Now: 2026-11-23 15:04 Mon, UTC+08:00 (Asia/Singapore).\nNothing open in 目标 or 定时任务.')
 })
