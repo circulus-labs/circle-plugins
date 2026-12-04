@@ -167,18 +167,22 @@ export class FeedJobs {
       }
       let items = []
       try {
-        items = await pickItems({ llm: this.llm, model, profile, candidates, recent, count: this.options.itemsPerRefresh, now: this.now(), signal: abort })
+        // Ask for a few more than will be shown, so the ones with a picture can win.
+        const count = this.options.itemsPerRefresh
+        items = await pickItems({ llm: this.llm, model, profile, candidates, recent, count: count + Math.ceil(count / 2), now: this.now(), signal: abort })
       } catch (error) {
         if (error instanceof LlmError) throw new JobError('model_failed', `挑选内容时模型出错：${error.message}`)
         throw error
       }
+      const pictures = await this.fetchPictures(items, abort)
+      items = preferPictured(items, pictures, this.options.itemsPerRefresh)
       let posted = { items: [], created: 0 }
       if (items.length) posted = await this.gateway.post(items, abort)
       await this.gateway.report({ refreshing: false, lastRefreshAt: this.now(), lastError: null }, abort)
       this.log(`feed refreshed: ${candidates.length} candidates, ${posted.created} new items`)
-      // Pictures after the report, so the items show at once; each one appears when it arrives.
-      const fresh = posted.items.filter(item => item.url && !item.image && items.some(i => i.url === item.url))
-      void this.attachImages(fresh, abort)
+      // Pictures were fetched already; uploading them after the report lets the items show at once.
+      const fresh = posted.items.filter(item => item.url && !item.image && pictures.has(item.url))
+      void this.attachImages(fresh, pictures, abort)
       return { created: posted.created, items: posted.items, candidates: candidates.length }
     } catch (error) {
       const code = error instanceof JobError ? error.code : abort.aborted ? 'aborted' : 'failed'
@@ -189,15 +193,39 @@ export class FeedJobs {
     }
   }
 
-  async attachImages(items, signal) {
-    const queue = [...items]
+  /** Fetches each picked page's header picture, a few at a time; answers url → bytes for the ones that have one. */
+  async fetchPictures(items, signal) {
+    const pictures = new Map()
+    const queue = items.filter(item => item.url)
     const worker = async () => {
       for (let item = queue.shift(); item; item = queue.shift()) {
         if (signal.aborted) return
-        const bytes = await fetchPreviewImage(this.http, item.url, signal)
-        if (bytes) await this.gateway.putImage(item.id, bytes, signal).catch(error => this.log(`picture for ${item.id} refused: ${error.message}`))
+        const bytes = await fetchPreviewImage(this.http, item.url, signal).catch(() => undefined)
+        if (bytes) pictures.set(item.url, bytes)
       }
     }
-    await Promise.all([worker(), worker(), worker()])
+    await Promise.all([worker(), worker(), worker(), worker()])
+    return pictures
   }
+
+  async attachImages(items, pictures, signal) {
+    for (const item of items) {
+      if (signal.aborted) return
+      await this.gateway.putImage(item.id, pictures.get(item.url), signal).catch(error => this.log(`picture for ${item.id} refused: ${error.message}`))
+    }
+  }
+}
+
+/**
+ * Keeps `count` of the picked items, best first, but lets an item with a picture
+ * take the place of one without: the feed is a wall of cards and pictures carry it.
+ * The model's top pick always stays.
+ */
+export function preferPictured(items, pictures, count) {
+  if (items.length <= count) return items
+  const [top, ...rest] = items
+  const has = item => item.url && pictures.has(item.url)
+  const keep = new Set([top, ...rest.filter(has).slice(0, count - 1)])
+  for (const item of rest) if (keep.size < count) keep.add(item)
+  return items.filter(item => keep.has(item))
 }

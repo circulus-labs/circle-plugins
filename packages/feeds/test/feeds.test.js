@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { feedsGatewayFromEnv } from '../lib/gateway.js'
 import { apply, formatFeed, profileSection } from '../lib/index.js'
-import { FeedJobs } from '../lib/jobs.js'
+import { FeedJobs, preferPictured } from '../lib/jobs.js'
 import { pickPrompt } from '../lib/pick.js'
 import { profileAvoid, profileReader, profileTopics, ProfileState } from '../lib/profile.js'
 import { previewImageUrl, urlKey } from '../lib/sources.js'
@@ -504,6 +504,22 @@ test('pages, links and the pick prompt', () => {
   assert.equal(previewImageUrl('<meta property="og:image" content="https://cdn.example/x.jpg">', 'https://a.example/p'), 'https://cdn.example/x.jpg')
   assert.equal(previewImageUrl("<meta content='/i.png' name='twitter:image'>", 'https://a.example/p/q'), 'https://a.example/i.png')
   assert.equal(previewImageUrl('<meta property="og:title" content="x"><meta property="og:image" content="javascript:alert(1)">', 'https://a.example/'), undefined)
+  // No og:image: the article's own picture is borrowed.
+  assert.equal(previewImageUrl('<link rel="image_src" href="/lead.jpg">', 'https://a.example/p'), 'https://a.example/lead.jpg')
+  assert.equal(
+    previewImageUrl('<script type="application/ld+json">{"@type":"NewsArticle","image":[{"@type":"ImageObject","url":"https:\\/\\/cdn.example\\/hero.webp"}]}</script>', 'https://a.example/'),
+    'https://cdn.example/hero.webp',
+  )
+  assert.equal(
+    previewImageUrl('<header><img src="/logo.png"></header><article><img src="/icons/share.svg"><img width="80" src="/thumb.jpg"><img src="/photos/main.jpg" alt=""></article>', 'https://a.example/n/1'),
+    'https://a.example/photos/main.jpg',
+  )
+  assert.equal(previewImageUrl('<body><img src="/photos/x.jpg"></body>', 'https://a.example/'), undefined)
+  const picked = ['a', 'b', 'c', 'd', 'e', 'f'].map(k => ({ title: k, url: `https://n.example/${k}` }))
+  const pictures = new Map([['https://n.example/c', 1], ['https://n.example/e', 1]])
+  assert.deepEqual(preferPictured(picked, pictures, 4).map(i => i.title), ['a', 'b', 'c', 'e'])
+  assert.deepEqual(preferPictured(picked, new Map(), 4).map(i => i.title), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(preferPictured(picked.slice(0, 3), pictures, 4).length, 3)
   assert.equal(urlKey('https://www.Example.com/a/?utm_source=x&id=3#top'), 'example.com/a?id=3')
   assert.equal(formatFeed([]), '动态 is empty.')
   const prompt = pickPrompt({ profile: PROFILE, candidates: [{ title: 't', source: 's', topic: 'x', snippet: '' }], recent: [], now: NOW })

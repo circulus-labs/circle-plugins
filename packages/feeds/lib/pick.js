@@ -9,7 +9,8 @@ const REASON_LIMIT = 200
 
 const PICK_SYSTEM = `You pick items for one user's personal news feed (动态 in their assistant, Circle). USER.md below describes the user; the candidates come from web searches on their topics.
 
-- Pick up to {{count}} candidates the user would most want to read now: specific to their interests and work, new (prefer the last few days), substantive. Skip ads, listicles, SEO pages, homepages, search or tag pages, and anything without real news or content. Fewer is fine; pick none if nothing is good.
+- Pick up to {{count}} candidates the user would most want to read now, best first: specific to their interests and work, new (prefer the last few days), substantive. Skip ads, listicles, SEO pages, homepages, search or tag pages, and anything without real news or content. Fewer is fine; pick none if nothing is good.
+- Items show as picture cards. When two candidates are about equally good, prefer the article on a news site, magazine or blog (they have a picture to show) over a journal or paper-index page, a PDF or a forum thread.
 - Vary the topics. Skip anything that repeats a story already in the feed, and anything like what the user hid or lists under 不感兴趣.
 - For each pick write, in the language USER.md is written in:
   - title: short and plain (about 30 Chinese characters or 12 words), no clickbait;

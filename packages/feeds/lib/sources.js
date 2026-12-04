@@ -163,20 +163,52 @@ async function readLimited(res, limit) {
 
 /** The page's preview picture (og:image or twitter:image), resolved against the page. */
 export function previewImageUrl(html, pageUrl) {
+  const absolute = value => {
+    try {
+      const url = new URL(decode(String(value).trim()), pageUrl)
+      return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined
+    } catch {
+      return undefined
+    }
+  }
+  const fromMeta = metaImage(html, absolute)
+  if (fromMeta) return fromMeta
+  // <link rel="image_src">, then an image in the page's JSON-LD (schema.org NewsArticle and the like).
+  for (const [link] of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (!/\brel\s*=\s*["']?image_src\b/i.test(link)) continue
+    const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(link)
+    const url = href && absolute(href[1] ?? href[2] ?? '')
+    if (url) return url
+  }
+  for (const [, json] of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    const match = /"image"\s*:\s*(?:\[\s*)?(?:\{[^}]*?"url"\s*:\s*)?"([^"]+)"/.exec(json)
+    const url = match && absolute(match[1].replace(/\\\//g, '/'))
+    if (url) return url
+  }
+  // Last, the first sizeable picture in the article body.
+  const body = /<article\b[\s\S]*?<\/article>/i.exec(html)?.[0] ?? html
+  for (const [img] of body.matchAll(/<img\b[^>]*>/gi)) {
+    const width = Number(/\bwidth\s*=\s*["']?(\d+)/i.exec(img)?.[1] ?? 0)
+    if (width && width < 300) continue
+    if (!width && !/<article\b/i.test(body)) continue
+    const src = /\b(?:data-src|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(img)
+    const value = src?.[1] ?? src?.[2] ?? ''
+    if (!value || value.startsWith('data:') || /\.svg(\?|$)|logo|icon|avatar|sprite|pixel/i.test(value)) continue
+    const url = absolute(value)
+    if (url) return url
+  }
+  return undefined
+}
+
+function metaImage(html, absolute) {
   for (const [meta] of html.matchAll(/<meta\b[^>]*>/gi)) {
     const attr = name => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(meta)
     const key = attr('property') ?? attr('name')
     const keyValue = (key?.[1] ?? key?.[2] ?? '').toLowerCase()
     if (!['og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image', 'twitter:image:src'].includes(keyValue)) continue
     const content = attr('content')
-    const value = decode((content?.[1] ?? content?.[2] ?? '').trim())
-    if (!value) continue
-    try {
-      const url = new URL(value, pageUrl)
-      if (url.protocol === 'https:' || url.protocol === 'http:') return url.href
-    } catch {
-      // try the next tag
-    }
+    const url = absolute(content?.[1] ?? content?.[2] ?? '')
+    if (url) return url
   }
   return undefined
 }
