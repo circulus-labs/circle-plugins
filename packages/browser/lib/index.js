@@ -12,6 +12,9 @@
 // the config keeps it). Using a saved login, asking for one and uploading files are still reviewed.
 // A login the user has not saved is asked for with a Circle credential card (secrets_request): the user types it on their device, it goes to browserd, and
 // the tool gets a handle back. Its turn waits until the user answers.
+// Things only the user can do in the browser (a captcha, a phone check, picking a seat) are handed
+// to them with a browser card (browser_handoff): they take the browser over in Circle's 浏览器
+// panel and say done. While they have it, browserd refuses page actions (code user_control).
 // The tool set follows DS Bot's "refs" browser plugin (Apache-2.0, https://github.com/Fei2411/DS-Bot).
 import { readFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
@@ -36,6 +39,7 @@ export const NO_REVIEW = new Set([
   'browser_scroll',
   'browser_screenshot',
   'secrets_list',
+  'browser_handoff',
 ])
 
 export class BrowserdError extends Error {
@@ -256,6 +260,40 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
     return 'The request ended before the user answered (the agent restarted). Nothing was provided.'
   }
 
+  /**
+   * Shows the user a browser card. The call stays open (the turn pauses) until they say done,
+   * skip it, or hand the browser back in the 浏览器 panel. Stopping the turn withdraws the card.
+   */
+  async function handOff(args, exec) {
+    const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
+    if (!reason) return 'Say what the user should do (reason). Nothing was asked.'
+    if (!gateway) return 'Circle cannot hand the browser to the user here. Tell them what you need in the chat.'
+    let url
+    try {
+      url = (await call(socket, 'status', {}, { signal: exec?.signal }))?.url || undefined
+    } catch {
+      // the card works without the address
+    }
+    let outcome
+    try {
+      outcome = await gateway(
+        'POST',
+        '/v1/agent/browser-handoffs',
+        { reason, ...(url ? { url } : {}), ...(exec?.callId !== undefined ? { toolCallId: String(exec.callId) } : {}) },
+        exec?.signal,
+      )
+    } catch (error) {
+      if (exec?.signal?.aborted) return 'Cancelled. The user was not asked.'
+      if (error.status) throw error
+      return `The request was cut off (${error.code ?? error.message}): Circle may have restarted. Take a snapshot to see where the page is.`
+    }
+    if (outcome.status === 'done') {
+      return `The user says they are done${outcome.note ? `: "${outcome.note}"` : ''}. The browser is yours again. Take a snapshot to see where the page is now before you go on.`
+    }
+    if (outcome.status === 'cancelled') return 'The user skipped it. Do not ask again unless they bring it up; tell them what you could not do.'
+    return 'The request ended before the user answered (the agent restarted).'
+  }
+
   const asText = result => (typeof result === 'string' ? result : String(result?.text ?? ''))
 
   async function screenshot(exec) {
@@ -383,6 +421,16 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
     },
     ['site'],
     requestLogin,
+  )
+
+  tool(
+    'browser_handoff',
+    "Hand the browser to the user for something only they can do: a captcha, a \"verify it's you\" or phone check, a login that keeps failing, a choice that is theirs. Circle shows them a card; they take the browser over in the 浏览器 panel. This call waits until they say done or skip it, however long that takes. Use it instead of trying to get past a captcha yourself. Never ask for passwords this way: use secrets_request.",
+    {
+      reason: { type: 'string', description: 'One short sentence for the user, in their language: what to do in the browser, e.g. "X 要求验证手机号，请在浏览器里完成后点完成".' },
+    },
+    ['reason'],
+    handOff,
   )
 
   // Clicks and lookups run without the Auto preset's model review: browserd's rules decide what
