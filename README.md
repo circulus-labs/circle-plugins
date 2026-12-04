@@ -21,7 +21,8 @@ Circle 官方的 dsh 插件和 connectors。它们是 cordis 插件（和 dsh �
 | [`packages/gmail/`](packages/gmail/README.md)（`@circle/dsh-gmail`） | Gmail connector（**端到端模式还不能授权，只在 v1 可用**）：搜索、阅读、存草稿、发信、整理、移到垃圾箱；OAuth 授权由网关保管，容器只拿短期 access token；每个工具的权限由用户设（读取默认直接做，写入和删除默认先问） |
 | [`packages/papers/`](packages/papers/README.md)（`@circle/dsh-papers`） | 论文阅读：多源找文献（Semantic Scholar / OpenAlex / arXiv）、把 PDF 收进工作区的文献库、按页读并在回答里标 `[p.N]`、存阅读笔记和中英对照译文。读 PDF 用镜像里的 poppler（`pdftotext`），是"插件依赖怎么装"定下来之前的临时做法 |
 | [`packages/browser/`](packages/browser/README.md)（`@circle/dsh-browser`） | agent 的浏览器和网站密钥：打开网页、按引用操作、截图，按句柄把密钥填进绑定的网站。只是 circle-agent browserd 的薄客户端，模型看不到密钥值（见 circle-docs/browser-secrets.md） |
-| [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 提醒事项（日程）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间。在 Circle 里列表存在 home（v1 是网关），客户端的"日程"面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
+| [`packages/reminders/`](packages/reminders/README.md)（`@circle/dsh-reminders`） | 目标（用户的待办）和定时任务（agent 到点自己做的事）：列出、添加、修改 / 完成、删除，每条可以不带日期、带某一天或带具体时间，可以重复（每天 / 工作日 / 每周 / 每月）。带 `task` 的是定时任务：到点时网关让 agent 派一个 subagent 在后台做，做完向用户汇报。在 Circle 里列表存在 home（v1 是网关），客户端的「目标」「定时任务」两个面板读写同一份；带时间的提醒到点时网关让 agent 提醒用户。在普通 dsh 里存成本地 JSON 文件 |
+| [`packages/feeds/`](packages/feeds/README.md)（`@circle/dsh-feeds`） | 动态：根据对话把用户画像整理进工作区的 `USER.md`（并放进系统提示词），按画像里的话题定时搜新闻、让模型挑选和写摘要，发到客户端的「动态」面板（小红书式瀑布流卡片，点开看详情）；也能由设备上的刷新按钮触发。新服务器的动态先放几条 Circle 的说明（网关放的）。agent 可以查看、发帖、立即刷新 |
 
 ## 计划中的插件
 
@@ -41,19 +42,19 @@ pnpm install
 pnpm test        # 跑所有插件的测试
 ```
 
-插件现在都没有第三方依赖，也没有互相依赖：几个插件共用的"找网关、带 agent 凭证"那十几行各自复制了一份（`gmail/lib/connectors.js`、`reminders/lib/store.js`）。等"插件依赖怎么装"定下来（见下面的待定），再抽成共用包。
+插件现在都没有第三方依赖，也没有互相依赖：几个插件共用的"找网关、带 agent 凭证"那十几行各自复制了一份（`gmail/lib/connectors.js`、`reminders/lib/store.js`、`feeds/lib/gateway.js`）。等"插件依赖怎么装"定下来（见下面的待定），再抽成共用包。
 
 ## 用户的插件设置（权限）
 
 在 Circle 里，用户可以在客户端的 设置 → 插件 里关掉一个插件，或者给每个工具设 允许 / 先问我 / 不允许，和连接器的工具一样。设置存在 home（v1 是网关）里（`GET /v1/agent/plugins`），插件用 `lib/permissions.js` 读取并执行：
 
 - 关掉的插件、设成「不允许」的工具，模型根本看不到
-- 「先问我」每次都弹审批卡片，卡片上写明要做什么（比如"删除日程：「交报告」"）
+- 「先问我」每次都弹审批卡片，卡片上写明要做什么（比如"删除：「交报告」"）
 - 「允许」的读取类工具直接执行；写入和删除类仍交给 Auto 审查，和没有这个设置之前一样
 
-每个插件的 `TOOLS` 表（工具名、标题、`access`、默认权限）要和网关的 `gateway/src/plugins.ts` 一致，`reminders/test/permissions.test.js` 会对照检查。默认权限保持加设置之前的行为，只有删除日程默认先问。
+每个插件的 `TOOLS` 表（工具名、标题、`access`、默认权限）要和网关的 `gateway/src/plugins.ts` 一致，`reminders/test/permissions.test.js` 会对照检查。默认权限保持加设置之前的行为，只有删除目标或定时任务默认先问。
 
-`permissions.js` 在 papers 和 reminders 里各有一份、内容相同（同上面"没有共用包"的原因），改的时候两份一起改。不在 Circle 里（环境里没有网关地址）时这一层不起作用。
+`permissions.js` 在 papers、reminders 和 feeds 里各有一份、内容相同（同上面"没有共用包"的原因），改的时候几份一起改。不在 Circle 里（环境里没有网关地址）时这一层不起作用。
 
 新插件要加进设置页：在网关的插件目录里加一项，在插件里加 `TOOLS` 表，用 `enforcePluginSettings` 返回的 `register` 注册工具。
 
