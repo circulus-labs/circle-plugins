@@ -58,7 +58,11 @@ export class GatewayConnectors {
     let byId = this.listed?.byId ?? new Map()
     try {
       const res = await this.call('GET', '/v1/agent/connectors', signal)
-      if (res.ok) byId = new Map(((await res.json()).connectors ?? []).map(c => [c.id, { account: c.account, scopes: c.scopes ?? [], tools: c.tools ?? {} }]))
+      if (res.ok) {
+        const body = await res.json()
+        byId = new Map((body.connectors ?? []).map(c => [c.id, { account: c.account, scopes: c.scopes ?? [], tools: c.tools ?? {}, ...(c.watch ? { watch: c.watch } : {}) }]))
+        if (body.model?.provider && body.model?.model) this.model = body.model
+      }
     } catch (error) {
       if (signal?.aborted) throw error
     }
@@ -102,15 +106,28 @@ export class GatewayConnectors {
     throw new ConnectorUnavailable('gateway', `The Circle gateway could not provide ${id} access: ${body.message ?? body.error ?? `HTTP ${res.status}`}`)
   }
 
+  /** The model the user chose in Circle (for the mail watch), as of the last listing. */
+  chosenModel() {
+    return this.model
+  }
+
+  /** Reports one mail-watch check: `{ error }` or `{ alerts }`. Throws when the gateway refuses it. */
+  async reportCheck(id, body, signal) {
+    const res = await this.call('POST', `/v1/agent/connectors/${encodeURIComponent(id)}/check`, signal, body)
+    if (!res.ok) throw new Error(`the Circle gateway refused the check report: HTTP ${res.status}`)
+    return res.json()
+  }
+
   /** Drops a cached token the provider refused (e.g. revoked meanwhile). */
   forget(id) {
     this.tokens.delete(id)
   }
 
-  call(method, path, signal) {
+  call(method, path, signal, body) {
     return this.fetch(`${this.base}${path}`, {
       method,
-      headers: { authorization: `Bearer ${this.credential()}` },
+      headers: { authorization: `Bearer ${this.credential()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
     })
   }

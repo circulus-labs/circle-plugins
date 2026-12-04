@@ -25,16 +25,30 @@ async function call(http, token, path, { method = 'GET', body, signal } = {}) {
 
 const header = (headers, name) => headers?.find(h => h.name.toLowerCase() === name.toLowerCase())?.value ?? ''
 
+/** Just the ids of the messages matching a query, newest first: one cheap call, for the watch. */
+export async function listIds(http, token, query, max, signal) {
+  return (await list(http, token, query, max, signal)).ids
+}
+
+async function list(http, token, query, max, signal) {
+  const params = new URLSearchParams({ q: query, maxResults: String(max) })
+  const res = await call(http, token, `/messages?${params}`, { signal })
+  const ids = (res.messages ?? []).map(m => m.id)
+  return { ids, estimate: res.resultSizeEstimate ?? ids.length }
+}
+
 /** Messages matching a Gmail search query, newest first, with their headline fields. */
 export async function search(http, token, query, max, signal) {
-  const params = new URLSearchParams({ q: query, maxResults: String(max) })
-  const list = await call(http, token, `/messages?${params}`, { signal })
-  const ids = (list.messages ?? []).map(m => m.id)
+  const { ids, estimate } = await list(http, token, query, max, signal)
+  const messages = await headlinesOf(http, token, ids, signal)
+  return { estimate: Math.max(estimate, messages.length), messages }
+}
+
+/** The headline fields (sender, subject, date, snippet) of these messages, in the same order. */
+export async function headlinesOf(http, token, ids, signal) {
   const meta = new URLSearchParams([['format', 'metadata'], ...['From', 'To', 'Subject', 'Date'].map(h => ['metadataHeaders', h])])
   const messages = await Promise.all(ids.map(id => call(http, token, `/messages/${encodeURIComponent(id)}?${meta}`, { signal })))
-  return {
-    estimate: list.resultSizeEstimate ?? messages.length,
-    messages: messages.map(m => ({
+  return messages.map(m => ({
       id: m.id,
       threadId: m.threadId,
       from: header(m.payload?.headers, 'From'),
@@ -43,8 +57,8 @@ export async function search(http, token, query, max, signal) {
       date: header(m.payload?.headers, 'Date'),
       snippet: decodeEntities(m.snippet ?? ''),
       unread: (m.labelIds ?? []).includes('UNREAD'),
-    })),
-  }
+      internalDate: Number(m.internalDate) || undefined,
+    }))
 }
 
 /** One message with its readable text and attachment names. */
