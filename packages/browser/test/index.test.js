@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { apply, NO_REVIEW } from '../lib/index.js'
+import { apply, browserLease, NO_REVIEW } from '../lib/index.js'
 
 async function fakeBrowserd(handler) {
   const dir = mkdtempSync(join(tmpdir(), 'circle-browser-'))
@@ -220,4 +220,84 @@ test('looking, clicking and site lookups skip the Auto review; using logins and 
   apply(kept.ctx, { autoReview: true }, { env: { CIRCLE_BROWSER_SOCKET: '/nowhere.sock' } })
   kept.ctx.on('tools/pre-execute', () => ({ kind: 'ask', reason: 'Auto review denied' }), { prepend: true })
   assert.equal((await kept.preExecute({ name: 'browser_click', args: {} })).kind, 'ask')
+})
+
+test('browser_handoff hands the browser to the user and waits until they are done', async () => {
+  const b = await fakeBrowserd(async method => (method === 'status' ? { result: { open: true, url: 'https://x.com/i/flow/login', title: 'X' } } : { result: {} }))
+  const held = []
+  const server = createHttpServer((req, res) => {
+    let body = ''
+    req.on('data', c => (body += c))
+    req.on('end', () => held.push({ url: req.url, body: JSON.parse(body), answer: value => res.end(JSON.stringify(value)) }))
+  })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const next = async () => {
+    while (held.length === 0) await new Promise(r => setTimeout(r, 5))
+    return held.shift()
+  }
+  const { ctx, tools } = fakeCtx()
+  apply(ctx, {}, { env: { CIRCLE_BROWSER_SOCKET: b.path, CIRCLE_GATEWAY_URL: `ws://127.0.0.1:${server.address().port}/v1/agent`, CIRCLE_AGENT_TOKEN: 'agent-cred' } })
+  const handoff = tools.get('browser_handoff')
+  assert.ok(NO_REVIEW.has('browser_handoff'))
+
+  const got = handoff.execute({ reason: '请在浏览器里完成 X 的手机验证' }, { callId: 'c1' })
+  const first = await next()
+  assert.deepEqual(first.body, { reason: '请在浏览器里完成 X 的手机验证', url: 'https://x.com/i/flow/login', toolCallId: 'c1' })
+  assert.equal(first.url, '/v1/agent/browser-handoffs')
+  first.answer({ cardId: 'card_1', status: 'done', note: '验证好了' })
+  assert.match(await got, /done: "验证好了".*snapshot/)
+
+  const skipped = handoff.execute({ reason: 'x' }, {})
+  ;(await next()).answer({ cardId: 'card_2', status: 'cancelled' })
+  assert.match(await skipped, /skipped/)
+  assert.match(await handoff.execute({ reason: ' ' }, {}), /Nothing was asked/)
+  server.close()
+  b.close()
+})
+
+test('without Circle, browser_handoff says to ask in the chat', async () => {
+  const b = await fakeBrowserd(async () => ({ result: {} }))
+  const { ctx, tools } = fakeCtx()
+  apply(ctx, {}, { env: { CIRCLE_BROWSER_SOCKET: b.path } })
+  assert.match(await tools.get('browser_handoff').execute({ reason: 'x' }, {}), /in the chat/)
+  b.close()
+})
+
+test('one agent at a time: another waits until the holder has been idle, a call in flight keeps it', async () => {
+  let t = 0
+  const lease = browserLease({ idleMs: 100, waitMs: 1e9, now: () => t, sleep: async ms => { t += ms; await new Promise(r => setTimeout(r, 1)) } })
+  const a = {}
+  const b = {}
+  assert.equal(await lease.acquire(a), false)
+  // a's call is still running (a handoff): b waits past idleMs until it ends.
+  let bIn = false
+  const bWait = lease.acquire(b).then(w => { bIn = true; return w })
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(bIn, false)
+  assert.ok(t >= 100)
+  const ended = t
+  lease.release(a)
+  assert.equal(await bWait, true)
+  assert.ok(t - ended >= 100, 'b got it only after a was idle for idleMs')
+  lease.release(b)
+  // The holder itself never waits; nobody waits forever.
+  assert.equal(await lease.acquire(b), false)
+  const short = browserLease({ idleMs: 100, waitMs: 500, now: () => t, sleep: async ms => { t += ms } })
+  await short.acquire(b)
+  await assert.rejects(short.acquire(a), /busy with another task/)
+})
+
+test('a second agent\'s call waits for the first agent and is told so', async () => {
+  const b = await fakeBrowserd(method => ({ result: { text: `did ${method}` } }))
+  const { ctx, tools } = fakeCtx()
+  apply(ctx, { lease: { idleMs: 150 } }, { env: { CIRCLE_BROWSER_SOCKET: b.path } })
+  const first = { id: 'x' }
+  const second = { id: 'b' }
+  assert.equal(await tools.get('browser_open').execute({ url: 'https://x.com' }, { agent: first }), 'did open')
+  const started = Date.now()
+  const out = await tools.get('browser_open').execute({ url: 'https://bilibili.com' }, { agent: second })
+  assert.ok(Date.now() - started >= 120)
+  assert.match(out, /^Another task was using the browser/)
+  assert.equal(await tools.get('browser_snapshot').execute({}, { agent: second }), 'did snapshot')
+  b.close()
 })
