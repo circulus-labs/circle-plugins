@@ -26,6 +26,58 @@ export const inject = ['tools']
 
 const CALL_TIMEOUT_MS = 90_000
 
+/**
+ * There is one browser (one active tab), and scheduled tasks run in subagents that may come due
+ * together. An agent that used the browser keeps it until it has not touched it for this long;
+ * another agent's browser calls wait meanwhile instead of navigating its page away under it.
+ */
+export const LEASE_IDLE_MS = 120_000
+/** How long a call waits for the browser before giving up. */
+export const LEASE_WAIT_MS = 15 * 60_000
+
+/**
+ * Who has the browser. `acquire(holder, signal)` resolves once `holder` may use it (at once if it
+ * already has it or nobody does) and says whether it had to wait; `release(holder)` ends that call.
+ */
+export function browserLease({ idleMs = LEASE_IDLE_MS, waitMs = LEASE_WAIT_MS, now = Date.now, sleep } = {}) {
+  let holder
+  let lastUse = 0
+  let running = 0 // the holder's calls in flight: a long one (a handoff) keeps the browser
+  const pause = sleep ?? ((ms, signal) => new Promise(resolve => {
+    const timer = setTimeout(done, ms)
+    function done() {
+      clearTimeout(timer)
+      signal?.removeEventListener?.('abort', done)
+      resolve()
+    }
+    signal?.addEventListener?.('abort', done, { once: true })
+  }))
+  const free = who => holder === undefined || holder === who || (running === 0 && now() - lastUse >= idleMs)
+  return {
+    async acquire(who, signal) {
+      const started = now()
+      let waited = false
+      while (!free(who)) {
+        if (signal?.aborted) throw new BrowserdError('cancelled', 'aborted')
+        if (now() - started >= waitMs) throw new BrowserdError('The browser is busy with another task (a background subagent is using it). Try again later, or tell the user.', 'busy')
+        waited = true
+        await pause(Math.min(2_000, Math.max(50, idleMs - (now() - lastUse))), signal)
+      }
+      if (holder !== who) running = 0
+      holder = who
+      running += 1
+      lastUse = now()
+      return waited
+    },
+    /** The call `acquire` let through is over. */
+    release(who) {
+      if (holder !== who) return
+      running = Math.max(0, running - 1)
+      lastUse = now()
+    },
+  }
+}
+
 /** The only tools that run without the Auto review. A tool added later is reviewed unless listed. */
 export const NO_REVIEW = new Set([
   'browser_open',
@@ -309,9 +361,21 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
     }
   }
 
+  // Agents without an identity (direct calls) share one holder.
+  const lease = browserLease(config?.lease)
   const run = fn => async (args, exec) => {
+    const who = exec?.agent ?? 'anonymous'
     try {
-      return await fn(args ?? {}, exec)
+      const waited = await lease.acquire(who, exec?.signal)
+      try {
+        const result = await fn(args ?? {}, exec)
+        if (!waited) return result
+        // The page may be wherever the other task left it.
+        const note = 'Another task was using the browser, so this waited for it to finish. '
+        return typeof result === 'string' ? note + result : result && typeof result === 'object' ? { ...result, text: note + String(result.text ?? '') } : result
+      } finally {
+        lease.release(who)
+      }
     } catch (error) {
       if (error instanceof BrowserdError) throw new Error(error.message)
       throw error
