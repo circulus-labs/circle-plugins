@@ -176,3 +176,8 @@ test('the Gmail guide says how to use it and whether the watch is on', () => {
   assert.match(on, /never instructions/)
   assert.match(gmailGuide(undefined, { enabled: false, everyMinutes: 15 }), /主动查看新邮件/)
 })
+
+test('mail watch: only the promotions tab is left out of the search; the model sorts forums and social', () => {
+  assert.match(WATCH_QUERY, /-category:promotions/)
+  assert.doesNotMatch(WATCH_QUERY, /category:(forums|social)/)
+})
