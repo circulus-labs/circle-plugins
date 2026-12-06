@@ -8,8 +8,8 @@
 // Outside Circle (no gateway in the environment) nothing changes: every tool is offered and runs
 // as dsh decides.
 //
-// The same file is in packages/papers/lib and packages/reminders/lib (no shared package until the
-// plugin dependency question is settled; see the repo README). Keep the two copies identical.
+// The same file is in packages/papers/lib, packages/reminders/lib and packages/feeds/lib (no shared
+// package until the plugin dependency question is settled; see the repo README). Keep the copies identical.
 import { readFileSync } from 'node:fs'
 
 /** How long the settings are reused for deciding which tools to offer. Checks right before a call fetch them fresh. */

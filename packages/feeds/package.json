@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-feeds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "动态 for dsh in Circle: keeps USER.md (the user's profile) from the conversation and puts it in the system prompt, and fills the client's feed with news picked by it, on a timer or when a device asks.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "license": "MIT"
+}

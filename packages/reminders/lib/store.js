@@ -107,6 +107,8 @@ export class FileStore {
       createdAt: now,
       updatedAt: now,
       createdBy: 'agent',
+      ...(input.task ? { task: input.task } : {}),
+      ...(input.repeat ? { repeat: input.repeat } : {}),
     }
     this.write([...this.read(), reminder])
     return reminder
@@ -133,6 +135,9 @@ export class FileStore {
       next.completed = patch.completed
       set('completedAt', patch.completed ? now : undefined)
     }
+    if (patch.task !== undefined) set('task', patch.task)
+    if (patch.repeat !== undefined) set('repeat', patch.repeat)
+    if (patch.dueDate && patch.repeat === undefined) delete next.repeat
     all[at] = next
     this.write(all)
     return next

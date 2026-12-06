@@ -12,6 +12,9 @@
 // the config keeps it). Using a saved login, asking for one and uploading files are still reviewed.
 // A login the user has not saved is asked for with a Circle credential card (secrets_request): the user types it on their device, it goes to browserd, and
 // the tool gets a handle back. Its turn waits until the user answers.
+// Things only the user can do in the browser (a captcha, a phone check, picking a seat) are handed
+// to them with a browser card (browser_handoff): they take the browser over in Circle's 浏览器
+// panel and say done. While they have it, browserd refuses page actions (code user_control).
 // The tool set follows DS Bot's "refs" browser plugin (Apache-2.0, https://github.com/Fei2411/DS-Bot).
 import { readFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
@@ -22,6 +25,58 @@ export const name = 'circle-browser'
 export const inject = ['tools']
 
 const CALL_TIMEOUT_MS = 90_000
+
+/**
+ * There is one browser (one active tab), and scheduled tasks run in subagents that may come due
+ * together. An agent that used the browser keeps it until it has not touched it for this long;
+ * another agent's browser calls wait meanwhile instead of navigating its page away under it.
+ */
+export const LEASE_IDLE_MS = 120_000
+/** How long a call waits for the browser before giving up. */
+export const LEASE_WAIT_MS = 15 * 60_000
+
+/**
+ * Who has the browser. `acquire(holder, signal)` resolves once `holder` may use it (at once if it
+ * already has it or nobody does) and says whether it had to wait; `release(holder)` ends that call.
+ */
+export function browserLease({ idleMs = LEASE_IDLE_MS, waitMs = LEASE_WAIT_MS, now = Date.now, sleep } = {}) {
+  let holder
+  let lastUse = 0
+  let running = 0 // the holder's calls in flight: a long one (a handoff) keeps the browser
+  const pause = sleep ?? ((ms, signal) => new Promise(resolve => {
+    const timer = setTimeout(done, ms)
+    function done() {
+      clearTimeout(timer)
+      signal?.removeEventListener?.('abort', done)
+      resolve()
+    }
+    signal?.addEventListener?.('abort', done, { once: true })
+  }))
+  const free = who => holder === undefined || holder === who || (running === 0 && now() - lastUse >= idleMs)
+  return {
+    async acquire(who, signal) {
+      const started = now()
+      let waited = false
+      while (!free(who)) {
+        if (signal?.aborted) throw new BrowserdError('cancelled', 'aborted')
+        if (now() - started >= waitMs) throw new BrowserdError('The browser is busy with another task (a background subagent is using it). Try again later, or tell the user.', 'busy')
+        waited = true
+        await pause(Math.min(2_000, Math.max(50, idleMs - (now() - lastUse))), signal)
+      }
+      if (holder !== who) running = 0
+      holder = who
+      running += 1
+      lastUse = now()
+      return waited
+    },
+    /** The call `acquire` let through is over. */
+    release(who) {
+      if (holder !== who) return
+      running = Math.max(0, running - 1)
+      lastUse = now()
+    },
+  }
+}
 
 /** The only tools that run without the Auto review. A tool added later is reviewed unless listed. */
 export const NO_REVIEW = new Set([
@@ -36,6 +91,7 @@ export const NO_REVIEW = new Set([
   'browser_scroll',
   'browser_screenshot',
   'secrets_list',
+  'browser_handoff',
 ])
 
 export class BrowserdError extends Error {
@@ -256,6 +312,40 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
     return 'The request ended before the user answered (the agent restarted). Nothing was provided.'
   }
 
+  /**
+   * Shows the user a browser card. The call stays open (the turn pauses) until they say done,
+   * skip it, or hand the browser back in the 浏览器 panel. Stopping the turn withdraws the card.
+   */
+  async function handOff(args, exec) {
+    const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
+    if (!reason) return 'Say what the user should do (reason). Nothing was asked.'
+    if (!gateway) return 'Circle cannot hand the browser to the user here. Tell them what you need in the chat.'
+    let url
+    try {
+      url = (await call(socket, 'status', {}, { signal: exec?.signal }))?.url || undefined
+    } catch {
+      // the card works without the address
+    }
+    let outcome
+    try {
+      outcome = await gateway(
+        'POST',
+        '/v1/agent/browser-handoffs',
+        { reason, ...(url ? { url } : {}), ...(exec?.callId !== undefined ? { toolCallId: String(exec.callId) } : {}) },
+        exec?.signal,
+      )
+    } catch (error) {
+      if (exec?.signal?.aborted) return 'Cancelled. The user was not asked.'
+      if (error.status) throw error
+      return `The request was cut off (${error.code ?? error.message}): Circle may have restarted. Take a snapshot to see where the page is.`
+    }
+    if (outcome.status === 'done') {
+      return `The user says they are done${outcome.note ? `: "${outcome.note}"` : ''}. The browser is yours again. Take a snapshot to see where the page is now before you go on.`
+    }
+    if (outcome.status === 'cancelled') return 'The user skipped it. Do not ask again unless they bring it up; tell them what you could not do.'
+    return 'The request ended before the user answered (the agent restarted).'
+  }
+
   const asText = result => (typeof result === 'string' ? result : String(result?.text ?? ''))
 
   async function screenshot(exec) {
@@ -271,9 +361,21 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
     }
   }
 
+  // Agents without an identity (direct calls) share one holder.
+  const lease = browserLease(config?.lease)
   const run = fn => async (args, exec) => {
+    const who = exec?.agent ?? 'anonymous'
     try {
-      return await fn(args ?? {}, exec)
+      const waited = await lease.acquire(who, exec?.signal)
+      try {
+        const result = await fn(args ?? {}, exec)
+        if (!waited) return result
+        // The page may be wherever the other task left it.
+        const note = 'Another task was using the browser, so this waited for it to finish. '
+        return typeof result === 'string' ? note + result : result && typeof result === 'object' ? { ...result, text: note + String(result.text ?? '') } : result
+      } finally {
+        lease.release(who)
+      }
     } catch (error) {
       if (error instanceof BrowserdError) throw new Error(error.message)
       throw error
@@ -383,6 +485,16 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
     },
     ['site'],
     requestLogin,
+  )
+
+  tool(
+    'browser_handoff',
+    "Hand the browser to the user for something only they can do: a captcha, a \"verify it's you\" or phone check, a login that keeps failing, a choice that is theirs. Circle shows them a card; they take the browser over in the 浏览器 panel. This call waits until they say done or skip it, however long that takes. Use it instead of trying to get past a captcha yourself. Never ask for passwords this way: use secrets_request.",
+    {
+      reason: { type: 'string', description: 'One short sentence for the user, in their language: what to do in the browser, e.g. "X 要求验证手机号，请在浏览器里完成后点完成".' },
+    },
+    ['reason'],
+    handOff,
   )
 
   // Clicks and lookups run without the Auto preset's model review: browserd's rules decide what

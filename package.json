@@ -2,7 +2,7 @@
   "name": "circle-plugins",
   "private": true,
   "description": "Circle's own dsh plugins and connectors, one npm package each under packages/.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
