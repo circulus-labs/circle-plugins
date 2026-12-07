@@ -1,14 +1,21 @@
 // The feed's background work in a Circle agent: every little while, ask the gateway for the feed's
 // state; when a device asked for a refresh, or the last one is old enough, look for news on the
-// USER.md topics and post the best; about once a day, if there was new conversation, rewrite
-// USER.md from it. Both jobs run on the user's chosen model and report to the gateway, which shows
+// USER.md topics and subscriptions, drop stories already shown, and post the best; about once a
+// day, if there was new conversation, rewrite USER.md from it; and each morning post the day's
+// top 5 as a note. The jobs run on the user's chosen model and report to the gateway, which shows
 // the state (refreshing, last error) in the client's 动态 panel.
+import { dedupeCandidates } from './dedupe.js'
+import { dailyDigest, localDay, localHour } from './digest.js'
 import { LlmError } from './llm.js'
 import { pickItems } from './pick.js'
-import { profileTopics, readProfile, rewriteProfile, writeProfile } from './profile.js'
+import { profileSubscriptions, profileTopics, readProfile, rewriteProfile, writeProfile } from './profile.js'
 import { fetchPreviewImage, gatherCandidates, SearchFailed, urlKey } from './sources.js'
 
 const HOUR = 3_600_000
+const DAY = 24 * HOUR
+/** Original titles of posted stories kept for de-duplication. */
+const SHOWN_KEEP = 300
+const SHOWN_DAYS = 14
 
 export const DEFAULTS = {
   /** How often the feed refreshes by itself. */
@@ -28,6 +35,10 @@ export const DEFAULTS = {
   pollSeconds: 15,
   /** Wait after start-up before the first check. */
   startDelaySeconds: 10,
+  /** Local hour after which the day's top 5 is posted (null: no daily digest). */
+  digestHour: 8,
+  /** The user's time zone for the digest hour (default: the container's). */
+  timeZone: undefined,
 }
 
 export class JobError extends Error {
@@ -53,6 +64,8 @@ export class FeedJobs {
     this.running = undefined
     this.controller = new AbortController()
     this.nextProfileCheck = 0
+    this.nextDigestTry = 0
+    this.timeZone = this.options.timeZone ?? (process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
   }
 
   /** Starts polling; answers the function that stops it (and aborts a job in flight). */
@@ -86,8 +99,16 @@ export class FeedJobs {
     // With no profile a refresh can only fail, so it runs when asked (to say why), or right after a first profile is written.
     const refreshDue = requested || (!noProfile && (!state.lastRefreshAt || now - state.lastRefreshAt >= every))
     const refresh = refreshDue ? true : profileDue && noProfile ? 'if-profiled' : false
-    if (!profileDue && !refresh) return
-    await this.run({ profile: profileDue, refresh, state })
+    const digest = !noProfile && this.digestDue(now)
+    if (!profileDue && !refresh && !digest) return
+    await this.run({ profile: profileDue, refresh, digest, state })
+  }
+
+  /** The day's top 5 is due: past the digest hour, not yet posted today, no failed try in the last hour. */
+  digestDue(now) {
+    const hour = this.options.digestHour
+    if (hour === null || hour === undefined || now < this.nextDigestTry) return false
+    return localHour(now, this.timeZone) >= hour && this.state.read().digestDay !== localDay(now, this.timeZone)
   }
 
   /**
@@ -95,14 +116,21 @@ export class FeedJobs {
    * conversation; `refresh: 'if-profiled'` refreshes only if there is a USER.md by then.
    * Answers what the refresh did (or undefined when it did not run).
    */
-  run({ profile = false, refresh = true, state, signal } = {}) {
-    if (this.running) return this.running.catch(() => {}).then(() => this.run({ profile, refresh, signal }))
+  run({ profile = false, refresh = true, digest = false, state, signal } = {}) {
+    if (this.running) return this.running.catch(() => {}).then(() => this.run({ profile, refresh, digest, signal }))
     const job = (async () => {
       const current = state ?? (await this.gateway.state(signal))
       const model = this.model ?? current.model
       if (profile) await this.profile(current, model, profile === 'force', signal)
       if (refresh === 'if-profiled' && !readProfile(this.profilePath)) return undefined
-      return refresh ? await this.refresh(model, signal) : undefined
+      let result
+      try {
+        result = refresh ? await this.refresh(model, signal) : undefined
+      } finally {
+        // The digest ranks what is in the feed already, so a failed refresh does not stop it.
+        if (digest) await this.digest(model, signal)
+      }
+      return result
     })()
     this.running = job.finally(() => (this.running = undefined))
     return this.running
@@ -130,8 +158,9 @@ export class FeedJobs {
       if (!force && userMessages < needed) return
       if (userMessages === 0 && !current) return
       // Notes (task results, Circle's own guide) say little about which news the user wants.
-      const reactions = (await this.gateway.recent(200, signal)).filter(r => r.kind !== 'note' && (r.liked || r.hidden))
-      const text = await rewriteProfile({ llm: this.llm, model, current, messages, reactions, now, signal })
+      const recent = await this.gateway.recent(200, signal)
+      const reactions = recent.filter(r => r.kind !== 'note' && (r.liked || r.hidden))
+      const text = await rewriteProfile({ llm: this.llm, model, current, messages, reactions, recent, now, signal })
       // The user may have edited the file while the model was writing: theirs wins this round.
       if (readProfile(this.profilePath) !== current) return
       writeProfile(this.profilePath, text)
@@ -153,18 +182,24 @@ export class FeedJobs {
     try {
       const profile = readProfile(this.profilePath)
       const topics = profileTopics(profile)
-      if (!profile || topics.length === 0)
+      const subscriptions = profileSubscriptions(profile)
+      if (!profile || topics.length + subscriptions.length === 0)
         throw new JobError('no_profile', '还不知道你关注什么：多和 Circle 聊几句，或者在工作区的 USER.md 里「关注的话题」下写几行（「- 话题 — 搜索词」）。')
       if (!model?.provider || !model?.model) throw new JobError('no_model', '还没有选模型，先在设置里选一个。')
       const recent = await this.gateway.recent(200, abort)
       const known = new Set(recent.filter(r => r.url).map(r => urlKey(r.url)))
       let candidates
       try {
-        candidates = await gatherCandidates({ web: this.web, http: this.http, topics, known, now: this.now(), signal: abort, log: this.log })
+        candidates = await gatherCandidates({ web: this.web, http: this.http, topics, subscriptions, known, now: this.now(), signal: abort, log: this.log })
       } catch (error) {
         if (error instanceof SearchFailed) throw new JobError('search_failed', `搜索新闻失败：${error.message}`)
         throw error
       }
+      const saved = this.state.read()
+      const shown = (saved.shown ?? []).filter(s => this.now() - s.at < SHOWN_DAYS * DAY)
+      const found = candidates.length
+      const deduped = dedupeCandidates(candidates, shown.map(s => s.title))
+      candidates = deduped.candidates
       let items = []
       try {
         // Ask for a few more than will be shown, so the ones with a picture can win.
@@ -178,8 +213,12 @@ export class FeedJobs {
       items = preferPictured(items, pictures, this.options.itemsPerRefresh)
       let posted = { items: [], created: 0 }
       if (items.length) posted = await this.gateway.post(items, abort)
+      // Remember the stories' original titles (the posted titles are rewritten, often in another language).
+      const original = new Map(candidates.map(c => [urlKey(c.url), c.title]))
+      const added = posted.items.map(item => item.url && original.get(urlKey(item.url))).filter(Boolean)
+      if (added.length) this.state.write({ ...this.state.read(), shown: [...added.map(title => ({ title, at: this.now() })), ...shown].slice(0, SHOWN_KEEP) })
       await this.gateway.report({ refreshing: false, lastRefreshAt: this.now(), lastError: null }, abort)
-      this.log(`feed refreshed: ${candidates.length} candidates, ${posted.created} new items`)
+      this.log(`feed refreshed: ${found} found, ${deduped.repeats} repeats and ${deduped.merged} duplicates dropped, ${posted.created} new items`)
       // Pictures were fetched already; uploading them after the report lets the items show at once.
       const fresh = posted.items.filter(item => item.url && !item.image && pictures.has(item.url))
       void this.attachImages(fresh, pictures, abort)
@@ -190,6 +229,35 @@ export class FeedJobs {
       this.log(`feed refresh failed (${code}): ${error.message}`)
       await this.gateway.report({ refreshing: false, lastRefreshAt: this.now(), lastError: { code, message } }).catch(() => {})
       throw error instanceof JobError ? error : new JobError(code, message)
+    }
+  }
+
+  /**
+   * Posts the day's top 5 as a note, ranked from the news posted since the last digest, and keeps
+   * them for tomorrow's comparison. Failures are logged and tried again an hour later.
+   */
+  async digest(model, signal) {
+    const now = this.now()
+    const day = localDay(now, this.timeZone)
+    try {
+      const profile = readProfile(this.profilePath)
+      if (!profile || !model?.provider) return
+      const saved = this.state.read()
+      if (saved.digestDay === day) return
+      const recent = await this.gateway.recent(200, signal)
+      const before = new Set((saved.digestTop ?? []).map(t => t.id))
+      const since = Math.max(saved.digestAt ?? 0, now - DAY)
+      const items = recent.filter(r => r.kind !== 'note' && !r.hidden && !before.has(r.id) && r.createdAt > since)
+      const result = await dailyDigest({ llm: this.llm, model, profile, items, recent, yesterday: saved.digestTop ?? [], now, timeZone: this.timeZone, signal })
+      if (result) await this.gateway.post([{ kind: 'note', topic: '每日 Top 5', ...result.note }], signal)
+      this.state.write({ ...this.state.read(), digestDay: day, ...(result ? { digestAt: now, digestTop: result.top } : {}) })
+      this.log(result ? `daily top ${result.top.length} posted` : `no daily digest: ${items.length} new items`)
+      return result
+    } catch (error) {
+      if (signal?.aborted || this.controller.signal.aborted) throw error
+      this.nextDigestTry = now + HOUR
+      this.log(`daily digest failed: ${error.message}`)
+      return undefined
     }
   }
 

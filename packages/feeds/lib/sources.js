@@ -1,8 +1,10 @@
 // Where feed candidates come from: dsh's web search (`ctx.web.search`, DeepSeek's search API in
 // Circle) for each topic in USER.md, with Google News RSS when the search is not set up or fails;
-// and the preview picture of a picked article (its og:image).
+// the RSS/Atom feeds the user subscribed to in USER.md (## 订阅: subreddits, arXiv lists, YouTube
+// channels, blogs); and the preview picture of a picked article (its og:image).
 
 const PER_TOPIC = 6
+const PER_FEED = 8
 const MAX_CANDIDATES = 48
 const MAX_AGE_MS = 10 * 86_400_000
 const PAGE_LIMIT = 768 * 1024
@@ -56,10 +58,14 @@ const decode = text =>
 const stripTags = html => decode(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const tag = (xml, name) => new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i').exec(xml)?.[1]
 
-/** Google News RSS for one query, past week, in Chinese or English by the query's script. */
-async function newsRss(http, query, signal) {
+/**
+ * Google News RSS for one query, in Chinese or English by the query's script: the past week, or
+ * one window of days (`{ after, before }`, YYYY-MM-DD; the evaluation uses it to look at a past day).
+ */
+export async function newsRss(http, query, signal, window) {
   const chinese = /[㐀-鿿]/.test(query)
-  const params = new URLSearchParams({ q: `${query} when:7d`, ...(chinese ? { hl: 'zh-CN', gl: 'CN', ceid: 'CN:zh-Hans' } : { hl: 'en-SG', gl: 'SG', ceid: 'SG:en' }) })
+  const when = window ? `after:${window.after} before:${window.before}` : 'when:7d'
+  const params = new URLSearchParams({ q: `${query} ${when}`, ...(chinese ? { hl: 'zh-CN', gl: 'CN', ceid: 'CN:zh-Hans' } : { hl: 'en-SG', gl: 'SG', ceid: 'SG:en' }) })
   const res = await http(`https://news.google.com/rss/search?${params}`, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(15_000)]) })
   if (!res.ok) throw new Error(`Google News answered HTTP ${res.status}`)
   const xml = await res.text()
@@ -78,6 +84,60 @@ async function newsRss(http, query, signal) {
   })
 }
 
+/** The entries of an RSS 2.0, RSS 1.0 (RDF) or Atom document, in the feed's order. */
+export function parseFeed(xml, fallbackSource) {
+  const head = xml.replace(/<(item|entry)\b[\s\S]*$/i, '')
+  const feedTitle = stripTags(tag(head, 'title') ?? '') || fallbackSource
+  return [...xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
+    .map(([, kind, body]) => {
+      let url
+      if (kind.toLowerCase() === 'entry') {
+        const links = [...body.matchAll(/<link\b([^>]*)>/gi)].map(m => m[1])
+        const link = links.find(a => /\brel\s*=\s*["']alternate["']/i.test(a)) ?? links.find(a => !/\brel\s*=/i.test(a)) ?? links[0]
+        url = link && /\bhref\s*=\s*["']([^"']+)["']/i.exec(link)?.[1]
+      } else {
+        url = tag(body, 'link') ?? /<guid\b[^>]*isPermaLink\s*=\s*["']?true[^>]*>([^<]+)</i.exec(body)?.[1]
+      }
+      const title = stripTags(tag(body, 'title') ?? '')
+      const text = stripTags(tag(body, 'description') ?? tag(body, 'summary') ?? tag(body, 'media:description') ?? tag(body, 'content') ?? '')
+      return {
+        url: decode(url ?? '').trim(),
+        title,
+        snippet: text && text !== title ? text.slice(0, 1200) : '',
+        source: feedTitle,
+        publishedAt: published(tag(body, 'pubDate') ?? tag(body, 'published') ?? tag(body, 'dc:date') ?? tag(body, 'updated')),
+      }
+    })
+    .filter(entry => /^https?:/i.test(entry.url) && entry.title)
+}
+
+/**
+ * The feed behind one 订阅 line: `r/<subreddit>` (the day's top posts), `arxiv:<list>` (e.g.
+ * arxiv:cs.CL), `youtube:<channel id>`, or the link of any RSS or Atom feed. Undefined for anything else.
+ */
+export function subscriptionFeed(spec) {
+  const value = String(spec ?? '').trim()
+  let m
+  if ((m = /^\/?r\/([A-Za-z0-9_]{2,21})\/?$/.exec(value))) return { url: `https://www.reddit.com/r/${m[1]}/top/.rss?t=day`, name: `r/${m[1]}` }
+  if ((m = /^arxiv:\s*([a-z-]+(?:\.[A-Za-z-]+)?)$/i.exec(value))) return { url: `https://rss.arxiv.org/rss/${m[1]}`, name: `arXiv ${m[1]}` }
+  if ((m = /^youtube:\s*(UC[\w-]{22})$/i.exec(value))) return { url: `https://www.youtube.com/feeds/videos.xml?channel_id=${m[1]}`, name: 'YouTube' }
+  if (/^https?:\/\/\S+$/i.test(value)) return { url: value, name: hostname(value) ?? value }
+  return undefined
+}
+
+/** One subscribed feed's newest entries. */
+export async function fetchFeed(http, url, signal, fallbackSource) {
+  const res = await http(url, {
+    headers: { 'user-agent': USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5' },
+    redirect: 'follow',
+    signal: AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(15_000)]),
+  })
+  if (!res.ok) throw new Error(`${hostname(url) ?? url} answered HTTP ${res.status}`)
+  const body = await readLimited(res, PAGE_LIMIT * 2)
+  if (!body) throw new Error(`${hostname(url) ?? url} sent too much`)
+  return parseFeed(body.toString('utf8'), fallbackSource).slice(0, PER_FEED)
+}
+
 function hostname(url) {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
@@ -87,16 +147,28 @@ function hostname(url) {
 }
 
 /**
- * Candidates for the feed across the topics: new links only (not in `known`), not older than ten
- * days when the date is known, interleaved across topics so one topic cannot fill the list.
- * Throws SearchFailed when no topic could be searched at all.
+ * Candidates for the feed across the topics and the user's subscriptions: new links only (not in
+ * `known`), not older than ten days when the date is known (or inside `window` when given),
+ * interleaved across sources so one cannot fill the list. Throws SearchFailed when no topic and
+ * no subscription could be read at all.
  */
-export async function gatherCandidates({ web, http, topics, known = new Set(), now = Date.now(), signal, log = () => {} }) {
-  const canSearch = typeof web?.search === 'function'
+export async function gatherCandidates({ web, http, topics, subscriptions = [], known = new Set(), now = Date.now(), window, signal, log = () => {} }) {
+  const canSearch = typeof web?.search === 'function' && !window
   let failures = 0
   let lastError
-  const perTopic = await Promise.all(
-    topics.map(async ({ topic, query }) => {
+  const fromFeeds = subscriptions.map(async ({ name, url, topic }) => {
+    try {
+      return (await fetchFeed(http, url, signal, name)).map(r => ({ ...r, topic: topic ?? name, subscribed: true }))
+    } catch (error) {
+      if (signal?.aborted) throw error
+      log(`subscription ${name} failed (${error.message})`)
+      lastError = error
+      failures += 1
+      return []
+    }
+  })
+  const perTopic = await Promise.all([
+    ...topics.map(async ({ topic, query }) => {
       let results
       if (canSearch) {
         try {
@@ -109,7 +181,7 @@ export async function gatherCandidates({ web, http, topics, known = new Set(), n
       }
       if (!results?.length) {
         try {
-          results = await newsRss(http, query, signal)
+          results = await newsRss(http, query, signal, window)
         } catch (error) {
           if (signal?.aborted) throw error
           log(`Google News for "${query}" failed (${error.message})`)
@@ -120,15 +192,20 @@ export async function gatherCandidates({ web, http, topics, known = new Set(), n
       }
       return results.map(r => ({ ...r, topic }))
     }),
-  )
-  if (topics.length && failures === topics.length) throw new SearchFailed(lastError?.message ?? 'no search source answered')
+    ...fromFeeds,
+  ])
+  const sources = topics.length + subscriptions.length
+  if (sources && failures === sources) throw new SearchFailed(lastError?.message ?? 'no search source answered')
+  const windowStart = window && Date.parse(`${window.after}T00:00:00Z`) - 86_400_000
+  const windowEnd = window && Date.parse(`${window.before}T00:00:00Z`) + 86_400_000
 
   const seen = new Set(known)
   const lists = perTopic.map(list =>
     list.filter(c => {
       const key = urlKey(c.url)
       if (!c.title || seen.has(key)) return false
-      if (c.publishedAt && (now - c.publishedAt > MAX_AGE_MS || c.publishedAt > now + 86_400_000)) return false
+      if (c.publishedAt && window && (c.publishedAt < windowStart || c.publishedAt > windowEnd)) return false
+      if (c.publishedAt && !window && (now - c.publishedAt > MAX_AGE_MS || c.publishedAt > now + 86_400_000)) return false
       seen.add(key)
       return true
     }),

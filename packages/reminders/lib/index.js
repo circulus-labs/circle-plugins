@@ -72,7 +72,8 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
     ? "Circle keeps two lists. 目标 is the user's own to-do list, things they will do: when one with a time comes due, Circle sends you a <circle-reminder> message and you remind the user (one with only a day does not notify). " +
       '定时任务 is your own list, items with a `task`, work you will do: when one comes due Circle sends you a <circle-task> message and you run it in the background with a subagent, then report. ' +
       'Add to 定时任务 when the user asks for something to be done later or regularly ("every morning, send me…", "check X on Friday"); add to 目标 when the user is the one to do it ("remind me to…"). ' +
-      "When you read something with an important date in it (an email about a deadline, an exam, a booking), add it to the user's 目标 with its date, and to your 定时任务 if there is work you can do for it then, and tell the user you did."
+      "When you read something with an important date in it (an email about a deadline, a bill, an exam, a booking), do not add it on your own: offer it, with one ask_user_question card (multiple choice, one option per date) when there are several, " +
+      'and add only what the user picks. When an item lands on a day that already has something in 目标, say so ("same day as …" in the result).'
     : 'Nothing notifies the user by itself here: 目标 is only a list, and tasks in 定时任务 do not run by themselves.'
 
   // The approval card says which reminders, by title.
@@ -160,7 +161,9 @@ export function apply(ctx, config = {}, { env = process.env, fetch: http = globa
         })
         const added = []
         for (const input of inputs) added.push(await store.create(input, exec.signal))
-        return `Added ${added.length === 1 ? 'a reminder' : `${added.length} reminders`}:\n${added.map(r => line(r, now())).join('\n')}`
+        const all = await store.list(exec.signal).catch(() => added)
+        const clashes = sameDay(all)
+        return `Added ${added.length === 1 ? 'a reminder' : `${added.length} reminders`}:\n${added.map(r => line(r, now(), clashes.get(r.id))).join('\n')}`
       }),
   })
 
@@ -257,11 +260,35 @@ function dueFields(value, clearable, now) {
   return dueDate ? { dueDate } : dueAt ? { dueAt } : {}
 }
 
-/** One reminder for the model: id, title, due, notes. */
-export function line(r, now) {
+/** The local day an item is due, or undefined. */
+function dueDay(r) {
+  return r.dueDate ?? (r.dueAt !== undefined ? localDay(r.dueAt) : undefined)
+}
+
+/**
+ * Open to-dos in 目标 that share a day: id → the other titles that day. Tasks in 定时任务 are the
+ * agent's own work, so they do not crowd the user's day.
+ */
+export function sameDay(reminders) {
+  const byDay = new Map()
+  for (const r of reminders) {
+    const day = !r.completed && !r.task ? dueDay(r) : undefined
+    if (day) byDay.set(day, [...(byDay.get(day) ?? []), r])
+  }
+  const out = new Map()
+  for (const items of byDay.values()) {
+    if (items.length < 2) continue
+    for (const r of items) out.set(r.id, items.filter(o => o !== r).map(o => o.title))
+  }
+  return out
+}
+
+/** One reminder for the model: id, title, due, notes, and the other to-dos due the same day. */
+export function line(r, now, clashes) {
   const parts = [`- ${r.completed ? '[x]' : '[ ]'} ${r.id} · ${r.title}`]
   if (r.dueAt !== undefined) parts.push(`due ${localTime(r.dueAt)}${!r.completed && r.dueAt < now ? ' (past)' : ''}`)
   else if (r.dueDate !== undefined) parts.push(`due ${r.dueDate} (any time)${!r.completed && r.dueDate < localDay(now) ? ' (past)' : ''}`)
+  if (clashes?.length) parts.push(`same day as: ${clashes.map(t => `"${t}"`).join(', ')}`)
   if (r.repeat) parts.push(`repeats ${r.repeat}`)
   if (r.completed && r.completedAt) parts.push(`done ${localTime(r.completedAt)}`)
   if (r.task) parts.push(`task: ${r.task.replace(/\s*\n\s*/g, ' / ')}`)
@@ -282,8 +309,9 @@ export function formatList(reminders, { include_completed = false, query } = {},
   }
   const todos = open.filter(r => !r.task)
   const tasks = open.filter(r => r.task)
+  const clashes = sameDay(reminders)
   const heading = "目标 — the user's own to-dos"
-  lines.push(todos.length ? `${heading} (${todos.length} open):` : `${heading}: nothing open.`, ...todos.map(r => line(r, now)))
+  lines.push(todos.length ? `${heading} (${todos.length} open):` : `${heading}: nothing open.`, ...todos.map(r => line(r, now, clashes.get(r.id))))
   lines.push(tasks.length ? `定时任务 — tasks you run yourself (${tasks.length} upcoming):` : '定时任务 — tasks you run yourself: nothing scheduled.', ...tasks.map(r => line(r, now)))
   if (include_completed) lines.push(`Recently completed (${done.length}):`, ...(done.length ? done.map(r => line(r, now)) : ['(none)']))
   return lines.join('\n')

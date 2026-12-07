@@ -71,6 +71,8 @@ test('in Circle: the tools read and write the gateway list', async () => {
   const ctx = fakeCtx()
   apply(ctx, {}, { env: ENV, fetch: gw.fetch, now: () => NOW })
   assert.deepEqual([...ctx.tools_.keys()], ['reminders_list', 'reminders_add', 'reminders_update', 'reminders_delete'])
+  // Dates found in mail or pages are offered, never added unasked.
+  assert.match(ctx.tools_.get('reminders_add').description, /do not add it on your own: offer it, with one ask_user_question card/)
   assert.match(ctx.tools_.get('reminders_add').description, /<circle-reminder>/)
 
   const added = await ctx.call('reminders_add', {
@@ -82,8 +84,10 @@ test('in Circle: the tools read and write the gateway list', async () => {
     ],
   })
   assert.match(added, /^Added 4 reminders:/)
-  assert.match(added, /rem_1 · 交 Data Science 作业 · due 2026-11-25 14:00 Wed · notes: Unit 2/)
-  assert.match(added, /rem_3 · CACC 报名 · due 2026-11-25 \(any time\)/)
+  // Two to-dos on one day: each says so, for the agent to tell the user.
+  assert.match(added, /rem_1 · 交 Data Science 作业 · due 2026-11-25 14:00 Wed · same day as: "CACC 报名" · notes: Unit 2/)
+  assert.match(added, /rem_3 · CACC 报名 · due 2026-11-25 \(any time\) · same day as: "交 Data Science 作业"/)
+  assert.doesNotMatch(added, /rem_4 .*same day/)
   assert.deepEqual(gw.requests.filter(r => r.method === 'POST').map(r => r.body), [
     { title: '交 Data Science 作业', notes: 'Unit 2', dueAt: Date.parse('2026-11-25T14:00:00+08:00') },
     { title: '买牛奶' },
