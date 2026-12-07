@@ -2,7 +2,7 @@
  "split": "test",
  "model": "deepseek-flash",
  "data": "private",
- "scoredAt": "2026-12-07T15:54:23+00:00",
+ "scoredAt": "2026-12-07T16:01:20+00:00",
  "messages": 81,
  "unsure_left_out": 1,
  "gold": {
@@ -20,43 +20,43 @@
  "systems": {
   "circle": {
    "messages": 81,
-   "errors": 2,
-   "triage_accuracy": 0.8518518518518519,
+   "errors": 0,
+   "triage_accuracy": 0.8765432098765432,
    "attention": {
-    "precision": 0.8043478260869565,
-    "recall": 0.925,
-    "f1": 0.8604651162790697
+    "precision": 0.8125,
+    "recall": 0.975,
+    "f1": 0.8863636363636364
    },
    "items": {
-    "precision": 0.8222222222222222,
-    "recall": 0.925,
-    "f1": 0.8705882352941177,
+    "precision": 0.8297872340425532,
+    "recall": 0.975,
+    "f1": 0.896551724137931,
     "gold": 40,
-    "predicted": 45,
-    "matched": 37,
-    "missed": 3,
+    "predicted": 47,
+    "matched": 39,
+    "missed": 1,
     "wrong_date": 0,
     "wrong_date_off_by_one": 0,
     "invented": 8,
     "invented_on_dateless_mail": 7,
-    "kind_accuracy": 0.972972972972973,
-    "time_accuracy": 0.967741935483871,
+    "kind_accuracy": 0.9743589743589743,
+    "time_accuracy": 0.9696969696969697,
     "time_invented": 0
    },
    "reminders": {
-    "precision": 0.7586206896551724,
-    "recall": 0.7586206896551724,
-    "f1": 0.7586206896551724,
+    "precision": 0.7419354838709677,
+    "recall": 0.7931034482758621,
+    "f1": 0.7666666666666667,
     "gold": 29,
-    "correct": 22,
-    "missed": 7,
-    "false": 7
+    "correct": 23,
+    "missed": 6,
+    "false": 8
    },
    "triage_confusion": {
     "action": {
-     "action": 37,
+     "action": 39,
      "ignore": 1,
-     "none": 2
+     "none": 0
     },
     "ignore": {
      "action": 9,
@@ -66,9 +66,9 @@
    },
    "triage_per_class": {
     "action": {
-     "precision": 0.8043478260869565,
-     "recall": 0.925,
-     "f1": 0.8604651162790697
+     "precision": 0.8125,
+     "recall": 0.975,
+     "f1": 0.8863636363636364
     },
     "ignore": {
      "precision": 0.9696969696969697,
@@ -76,38 +76,38 @@
      "f1": 0.8648648648648649
     }
    },
-   "triage_macro_f1": 0.8626649905719673,
+   "triage_macro_f1": 0.8756142506142506,
    "not_run": 0,
    "ci95": {
     "triage_accuracy": [
-     0.7777777777777778,
-     0.9259259259259259
+     0.8024691358024691,
+     0.9382716049382716
     ],
     "attention_f1": [
-     0.7792207792207793,
-     0.9306930693069307
+     0.810126582278481,
+     0.95
     ],
     "items_f1": [
-     0.7586206896551724,
-     0.9484536082474226
+     0.8,
+     0.9629629629629629
     ],
     "reminders_f1": [
-     0.5925925925925926,
-     0.8888888888888888
+     0.6071428571428571,
+     0.891566265060241
     ]
    },
    "breakdown": {
     "pdf:no PDF": {
      "messages": 78,
-     "triage_accuracy": 0.8461538461538461,
-     "attention_f1": 0.85,
+     "triage_accuracy": 0.8717948717948718,
+     "attention_f1": 0.8780487804878049,
      "items": {
       "gold": 38,
-      "matched": 35,
-      "missed": 3,
+      "matched": 37,
+      "missed": 1,
       "invented": 8,
-      "recall": 0.9210526315789473,
-      "precision": 0.813953488372093
+      "recall": 0.9736842105263158,
+      "precision": 0.8222222222222222
      }
     },
     "pdf:with readable PDF": {
@@ -125,14 +125,14 @@
     },
     "stratum:admin": {
      "messages": 22,
-     "triage_accuracy": 0.8636363636363636,
-     "attention_f1": 0.9090909090909091,
+     "triage_accuracy": 0.9090909090909091,
+     "attention_f1": 0.9411764705882353,
      "items": {
       "gold": 15,
-      "matched": 14,
-      "missed": 1,
+      "matched": 15,
+      "missed": 0,
       "invented": 0,
-      "recall": 0.9333333333333333,
+      "recall": 1.0,
       "precision": 1.0
      }
     },
@@ -151,58 +151,58 @@
     },
     "stratum:inbox": {
      "messages": 38,
-     "triage_accuracy": 0.868421052631579,
-     "attention_f1": 0.8275862068965517,
+     "triage_accuracy": 0.8947368421052632,
+     "attention_f1": 0.8666666666666667,
      "items": {
       "gold": 12,
-      "matched": 10,
-      "missed": 2,
+      "matched": 11,
+      "missed": 1,
       "invented": 3,
-      "recall": 0.8333333333333334,
-      "precision": 0.7692307692307693
+      "recall": 0.9166666666666666,
+      "precision": 0.7857142857142857
      }
     }
    }
   },
   "circle-raw": {
    "messages": 81,
-   "errors": 2,
-   "triage_accuracy": 0.8518518518518519,
+   "errors": 0,
+   "triage_accuracy": 0.8765432098765432,
    "attention": {
-    "precision": 0.8043478260869565,
-    "recall": 0.925,
-    "f1": 0.8604651162790697
+    "precision": 0.8125,
+    "recall": 0.975,
+    "f1": 0.8863636363636364
    },
    "items": {
-    "precision": 0.8222222222222222,
-    "recall": 0.925,
-    "f1": 0.8705882352941177,
+    "precision": 0.8333333333333334,
+    "recall": 1.0,
+    "f1": 0.9090909090909091,
     "gold": 40,
-    "predicted": 45,
-    "matched": 37,
-    "missed": 3,
+    "predicted": 48,
+    "matched": 40,
+    "missed": 0,
     "wrong_date": 0,
     "wrong_date_off_by_one": 0,
     "invented": 8,
     "invented_on_dateless_mail": 7,
-    "kind_accuracy": 0.972972972972973,
-    "time_accuracy": 0.967741935483871,
+    "kind_accuracy": 0.975,
+    "time_accuracy": 0.9705882352941176,
     "time_invented": 0
    },
    "reminders": {
-    "precision": 0.7586206896551724,
-    "recall": 0.7586206896551724,
-    "f1": 0.7586206896551724,
+    "precision": 0.75,
+    "recall": 0.8275862068965517,
+    "f1": 0.7868852459016393,
     "gold": 29,
-    "correct": 22,
-    "missed": 7,
-    "false": 7
+    "correct": 24,
+    "missed": 5,
+    "false": 8
    },
    "triage_confusion": {
     "action": {
-     "action": 37,
+     "action": 39,
      "ignore": 1,
-     "none": 2
+     "none": 0
     },
     "ignore": {
      "action": 9,
@@ -212,9 +212,9 @@
    },
    "triage_per_class": {
     "action": {
-     "precision": 0.8043478260869565,
-     "recall": 0.925,
-     "f1": 0.8604651162790697
+     "precision": 0.8125,
+     "recall": 0.975,
+     "f1": 0.8863636363636364
     },
     "ignore": {
      "precision": 0.9696969696969697,
@@ -222,38 +222,38 @@
      "f1": 0.8648648648648649
     }
    },
-   "triage_macro_f1": 0.8626649905719673,
+   "triage_macro_f1": 0.8756142506142506,
    "not_run": 0,
    "ci95": {
     "triage_accuracy": [
-     0.7777777777777778,
-     0.9259259259259259
+     0.8024691358024691,
+     0.9382716049382716
     ],
     "attention_f1": [
-     0.7792207792207793,
-     0.9306930693069307
+     0.810126582278481,
+     0.95
     ],
     "items_f1": [
-     0.7586206896551724,
-     0.9484536082474226
+     0.8169014084507042,
+     0.972972972972973
     ],
     "reminders_f1": [
-     0.5925925925925926,
-     0.8888888888888888
+     0.631578947368421,
+     0.9090909090909091
     ]
    },
    "breakdown": {
     "pdf:no PDF": {
      "messages": 78,
-     "triage_accuracy": 0.8461538461538461,
-     "attention_f1": 0.85,
+     "triage_accuracy": 0.8717948717948718,
+     "attention_f1": 0.8780487804878049,
      "items": {
       "gold": 38,
-      "matched": 35,
-      "missed": 3,
+      "matched": 38,
+      "missed": 0,
       "invented": 8,
-      "recall": 0.9210526315789473,
-      "precision": 0.813953488372093
+      "recall": 1.0,
+      "precision": 0.8260869565217391
      }
     },
     "pdf:with readable PDF": {
@@ -271,14 +271,14 @@
     },
     "stratum:admin": {
      "messages": 22,
-     "triage_accuracy": 0.8636363636363636,
-     "attention_f1": 0.9090909090909091,
+     "triage_accuracy": 0.9090909090909091,
+     "attention_f1": 0.9411764705882353,
      "items": {
       "gold": 15,
-      "matched": 14,
-      "missed": 1,
+      "matched": 15,
+      "missed": 0,
       "invented": 0,
-      "recall": 0.9333333333333333,
+      "recall": 1.0,
       "precision": 1.0
      }
     },
@@ -297,15 +297,15 @@
     },
     "stratum:inbox": {
      "messages": 38,
-     "triage_accuracy": 0.868421052631579,
-     "attention_f1": 0.8275862068965517,
+     "triage_accuracy": 0.8947368421052632,
+     "attention_f1": 0.8666666666666667,
      "items": {
       "gold": 12,
-      "matched": 10,
-      "missed": 2,
+      "matched": 12,
+      "missed": 0,
       "invented": 3,
-      "recall": 0.8333333333333334,
-      "precision": 0.7692307692307693
+      "recall": 1.0,
+      "precision": 0.8
      }
     }
    }
@@ -577,20 +577,20 @@
  },
  "circle_minus_baseline_ci95": {
   "triage_accuracy": [
-   -0.03703703703703698,
-   0.08641975308641969
+   0.012345679012345623,
+   0.09876543209876543
   ],
   "items_f1": [
-   0.017741548789259154,
-   0.19423472889498972
+   0.048902579899884446,
+   0.22056631892697465
   ],
   "invented_items": [
    -26,
    -7
   ],
   "reminders_f1": [
-   -0.09824296240317398,
-   0.05714285714285705
+   -0.06222222222222218,
+   0.04359156597962566
   ]
  }
 }

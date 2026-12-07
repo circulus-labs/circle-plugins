@@ -170,9 +170,11 @@ export function settle(answer, mail, { timeZone = 'Asia/Singapore' } = {}) {
 
 /**
  * Reads one mail with the user's model and settles the answer. `llm` is dsh's `ctx.llm` (or the
- * evaluation's stand-in); `model` is `{ provider, model, reasoning? }`.
+ * evaluation's stand-in); `model` is `{ provider, model, reasoning? }`. The token cap is a ceiling,
+ * not a target: reasoning models (deepseek-flash) count their thinking against it, and at 3000 a
+ * long mail could run out before the JSON was written.
  */
-export async function extractMail({ llm, model, mail, timeZone = 'Asia/Singapore', signal, maxTokens = 3000 }) {
+export async function extractMail({ llm, model, mail, timeZone = 'Asia/Singapore', signal, maxTokens = 50000 }) {
   const text = await complete(llm, { model, system: EXTRACT_SYSTEM, prompt: mailText(mail, timeZone), maxTokens, signal })
   const answer = parseJsonObject(text)
   return { ...settle(answer, mail, { timeZone }), raw: answer }

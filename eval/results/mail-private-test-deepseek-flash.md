@@ -8,8 +8,8 @@ Systems: circle = Circle's extractor (checks on); circle-raw = the same model an
 
 | system | triage acc. [95% CI] | macro-F1 | needs-attention F1 | item P | item R | item F1 [95% CI] | missed | wrong date | invented | invented on mail with no dates | errors |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| circle | 85.2% [77.8, 92.6] | 86.3% | 86.0% | 82.2% | 92.5% | 87.1% [75.9, 94.8] | 3 | 0 (0 off by one) | 8 | 7 | 2 |
-| circle-raw | 85.2% [77.8, 92.6] | 86.3% | 86.0% | 82.2% | 92.5% | 87.1% [75.9, 94.8] | 3 | 0 (0 off by one) | 8 | 7 | 2 |
+| circle | 87.7% [80.2, 93.8] | 87.6% | 88.6% | 83.0% | 97.5% | 89.7% [80.0, 96.3] | 1 | 0 (0 off by one) | 8 | 7 | 0 |
+| circle-raw | 87.7% [80.2, 93.8] | 87.6% | 88.6% | 83.3% | 100.0% | 90.9% [81.7, 97.3] | 0 | 0 (0 off by one) | 8 | 7 | 0 |
 | baseline | 82.7% [74.1, 90.1] | 82.5% | 84.8% | 62.5% | 100.0% | 76.9% [65.0, 86.7] | 0 | 0 (0 off by one) | 24 | 11 | 0 |
 | v0 | — | — | 76.3% | 87.5% | 52.5% | 65.6% [50.0, 80.8] | 19 | 0 (0 off by one) | 3 | 3 | 0 |
 
@@ -17,27 +17,27 @@ Systems: circle = Circle's extractor (checks on); circle-raw = the same model an
 
 | system | gold | correct | missed | false | precision | recall | F1 [95% CI] |
 |---|---|---|---|---|---|---|---|
-| circle | 29 | 22 | 7 | 7 | 75.9% | 75.9% | 75.9% [59.3, 88.9] |
-| circle-raw | 29 | 22 | 7 | 7 | 75.9% | 75.9% | 75.9% [59.3, 88.9] |
+| circle | 29 | 23 | 6 | 8 | 74.2% | 79.3% | 76.7% [60.7, 89.2] |
+| circle-raw | 29 | 24 | 5 | 8 | 75.0% | 82.8% | 78.7% [63.2, 90.9] |
 | baseline | 29 | 24 | 5 | 9 | 72.7% | 82.8% | 77.4% [62.0, 90.3] |
 | v0 | 29 | 12 | 17 | 0 | 100.0% | 41.4% | 58.5% [38.5, 75.0] |
 
-Circle − baseline, paired bootstrap 95% CI: triage accuracy [-3.7, 8.6] points, item F1 [1.8, 19.4] points, reminder F1 [-9.8, 5.7] points, invented items [-26, -7].
+Circle − baseline, paired bootstrap 95% CI: triage accuracy [1.2, 9.9] points, item F1 [4.9, 22.1] points, reminder F1 [-6.2, 4.4] points, invented items [-26, -7].
 
 ## Breakdown
 
 | system | group | messages | triage acc. | attention F1 | gold items | matched | missed | invented | item R |
 |---|---|---|---|---|---|---|---|---|---|
-| circle | pdf:no PDF | 78 | 84.6% | 85.0% | 38 | 35 | 3 | 8 | 92.1% |
+| circle | pdf:no PDF | 78 | 87.2% | 87.8% | 38 | 37 | 1 | 8 | 97.4% |
 | circle | pdf:with readable PDF | 3 | 100.0% | 100.0% | 2 | 2 | 0 | 0 | 100.0% |
-| circle | stratum:admin | 22 | 86.4% | 90.9% | 15 | 14 | 1 | 0 | 93.3% |
+| circle | stratum:admin | 22 | 90.9% | 94.1% | 15 | 15 | 0 | 0 | 100.0% |
 | circle | stratum:deadline | 21 | 81.0% | 83.3% | 13 | 13 | 0 | 5 | 100.0% |
-| circle | stratum:inbox | 38 | 86.8% | 82.8% | 12 | 10 | 2 | 3 | 83.3% |
-| circle-raw | pdf:no PDF | 78 | 84.6% | 85.0% | 38 | 35 | 3 | 8 | 92.1% |
+| circle | stratum:inbox | 38 | 89.5% | 86.7% | 12 | 11 | 1 | 3 | 91.7% |
+| circle-raw | pdf:no PDF | 78 | 87.2% | 87.8% | 38 | 38 | 0 | 8 | 100.0% |
 | circle-raw | pdf:with readable PDF | 3 | 100.0% | 100.0% | 2 | 2 | 0 | 0 | 100.0% |
-| circle-raw | stratum:admin | 22 | 86.4% | 90.9% | 15 | 14 | 1 | 0 | 93.3% |
+| circle-raw | stratum:admin | 22 | 90.9% | 94.1% | 15 | 15 | 0 | 0 | 100.0% |
 | circle-raw | stratum:deadline | 21 | 81.0% | 83.3% | 13 | 13 | 0 | 5 | 100.0% |
-| circle-raw | stratum:inbox | 38 | 86.8% | 82.8% | 12 | 10 | 2 | 3 | 83.3% |
+| circle-raw | stratum:inbox | 38 | 89.5% | 86.7% | 12 | 12 | 0 | 3 | 100.0% |
 | baseline | pdf:no PDF | 78 | 83.3% | 83.7% | 38 | 38 | 0 | 24 | 100.0% |
 | baseline | pdf:with readable PDF | 3 | 66.7% | 100.0% | 2 | 2 | 0 | 0 | 100.0% |
 | baseline | stratum:admin | 22 | 90.9% | 91.4% | 15 | 15 | 0 | 11 | 100.0% |
@@ -53,14 +53,14 @@ Triage confusion, circle (rows gold, columns predicted):
 
 | gold \ pred | action | ignore | none |
 |---|---|---|---|
-| action | 37 | 1 | 2 |
+| action | 39 | 1 | 0 |
 | ignore | 9 | 32 | 0 |
 
 Triage confusion, circle-raw (rows gold, columns predicted):
 
 | gold \ pred | action | ignore | none |
 |---|---|---|---|
-| action | 37 | 1 | 2 |
+| action | 39 | 1 | 0 |
 | ignore | 9 | 32 | 0 |
 
 Triage confusion, baseline (rows gold, columns predicted):
