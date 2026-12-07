@@ -69,7 +69,7 @@ test('settle: a made-up date is dropped, a relative one is recomputed, a past on
     },
     m,
   )
-  assert.equal(r.triage, 'reply')
+  assert.equal(r.triage, 'action', 'an old-style "reply" counts as action')
   assert.deepEqual(
     r.items.map(i => [i.kind, i.date, i.dateFrom]),
     [

@@ -16,7 +16,7 @@ from time import time
 
 from .paths import private_dir
 
-TRIAGE = {"reply", "action", "ignore"}
+TRIAGE = {"action", "ignore"}
 KINDS = {"deadline", "bill", "renewal", "appointment"}
 
 
@@ -35,7 +35,7 @@ def load_labels(root: Path) -> dict:
 def clean_label(body: dict) -> dict:
     triage = body.get("triage")
     if triage not in TRIAGE:
-        raise ValueError("triage must be reply, action or ignore")
+        raise ValueError("triage must be action or ignore")
     items = []
     for raw in body.get("items") or []:
         kind = raw.get("kind")

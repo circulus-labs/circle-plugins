@@ -27,7 +27,7 @@
   "labeledAt": "2026-12-07T00:00:00Z"
  },
  "s03": {
-  "triage": "reply",
+  "triage": "action",
   "items": [
    {
     "kind": "appointment",
@@ -108,7 +108,7 @@
   "labeledAt": "2026-12-07T00:00:00Z"
  },
  "s10": {
-  "triage": "reply",
+  "triage": "action",
   "items": [
    {
     "kind": "deadline",

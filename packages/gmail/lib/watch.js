@@ -9,7 +9,7 @@
 //      is not news;
 //   3. each new message (not the user's own) is read in full, with the text of up to three PDF
 //      attachments, and goes through the extractor (./extract.js): one model call says whether it
-//      needs a reply, another action or nothing, and which dated items it holds (deadlines, bills,
+//      needs the user's attention or not, and which dated items it holds (deadlines, bills,
 //      renewals, appointments); code checks every date against the mail's words and works it out
 //      by rule;
 //   4. for each dated item, a reminder time by rule (./admin.js) and the user's other things due

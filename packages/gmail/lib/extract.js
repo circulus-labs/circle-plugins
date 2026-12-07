@@ -13,7 +13,7 @@
 import { daysBetween, findDates, findTimes, localDay, quoteSupport } from './dates.js'
 import { complete, parseJsonObject } from './llm.js'
 
-export const TRIAGE = ['reply', 'action', 'ignore']
+export const TRIAGE = ['action', 'ignore']
 export const KINDS = ['deadline', 'bill', 'renewal', 'appointment']
 /** Mail body characters the model sees; long newsletters are cut. */
 export const BODY_LIMIT = 8_000
@@ -23,15 +23,13 @@ export const ATTACHMENTS_SEEN = 2
 
 export const EXTRACT_SYSTEM = `You read one email (and the text of its PDF attachments) for its recipient and fill in their assistant Circle's inbox list.
 
-1. triage — what the recipient has to do about this email:
-   - "reply": a person, or a process that explicitly asks for an answer, is waiting for a written reply from the recipient.
-   - "action": no reply needed, but the recipient must do something: pay, submit, register, sign, confirm, attend, renew, change a setting or password, collect something.
-   - "ignore": nothing to do: newsletters, marketing, notifications, receipts and confirmations that need nothing, FYI messages.
-   When both reply and action apply, choose "reply".
+1. triage — does this email need the recipient's attention:
+   - "action": they should do, attend or know something: pay, submit, register, sign, confirm, renew, collect, change a setting; a class, exam, meeting, interview or booking they made; a subscription or membership that will charge or expire; news from their courses, applications or accommodation that affects them; an email that waits for their answer (Circle never answers on its own, so this is "action" too).
+   - "ignore": nothing for them: newsletters, marketing, job alerts, social notifications, one-time codes, receipts for one-off purchases, confirmations of things already done.
 2. items — every date after the email was received by which the recipient must act, or at which they must be somewhere:
    - "deadline": the last day to submit, register, apply, respond, claim, book, pay a fee that is not a bill;
    - "bill": a bill's or invoice's payment due date;
-   - "renewal": something of theirs expires or renews (passport, visa, pass, insurance, subscription, membership, domain, card);
+   - "renewal": something of theirs expires or renews (passport, visa, pass, insurance, subscription, membership, domain, card); a subscription receipt's billing period ending is its next renewal;
    - "appointment": an interview, exam, meeting, class, booking or appointment they are expected to attend.
    Leave out: dates already past when the email arrived, things that already happened, marketing ("sale ends Friday"), dates that need nothing from the recipient, and the email's own send date.
    For each item:
@@ -165,7 +163,8 @@ export function settle(answer, mail, { timeZone = 'Asia/Singapore' } = {}) {
   // Triage says whether the mail needs the user; the dated items stand on their own (a renewal
   // notice can need nothing now and still carry a date worth a reminder). The mail watch alerts
   // on either.
-  const triage = TRIAGE.includes(answer?.triage) ? answer.triage : items.length ? 'action' : 'ignore'
+  // Circle does not answer mail on its own: a model that still says "reply" means "action".
+  const triage = answer?.triage === 'reply' ? 'action' : TRIAGE.includes(answer?.triage) ? answer.triage : items.length ? 'action' : 'ignore'
   return { triage, summary: str(answer?.summary), why: str(answer?.why), items, dropped }
 }
 

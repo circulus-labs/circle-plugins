@@ -64,28 +64,26 @@ button.primary { font: inherit; width: 100%; margin-top: 14px; padding: 10px; bo
       <summary>标注规则（开始前读一遍，标的时候别看系统输出）</summary>
       <p><b>分类</b>（站在你自己的角度）：</p>
       <ul>
-        <li><b>reply 要回复</b>：有人（或流程明确要求）在等你写回信。</li>
-        <li><b>action 要处理</b>：不用回信，但你得做点别的：付款、提交、报名、确认、出席、续期、改密码……</li>
-        <li><b>ignore 不用管</b>：只是通知、收据、新闻稿、营销，看不看都行。</li>
+        <li><b>action 要注意</b>：要做的事（付款、提交、报名、续期、领取……）、要到场的（上课、考试、会议、面试、自己订的座位和讨论室）、会扣费或到期的订阅和会员、课程和申请的消息、等你回信的邮件（Circle 不会自己回信，所以也算这一类）。</li>
+        <li><b>ignore 不用管</b>：新闻稿、营销、职位推送、社交通知、验证码、一次性消费的收据、已经办完的确认。</li>
       </ul>
       <p><b>带日期的事项</b>：只标邮件里（含 PDF 附件）<b>在收信日之后</b>、需要你在某天之前做完或到场的事。</p>
       <ul>
         <li><b>deadline 截止</b>：提交、报名、回复、申请等的最后期限。</li>
         <li><b>bill 账单</b>：付款到期日。</li>
-        <li><b>renewal 续期/到期</b>：护照、保险、订阅、会员等到期或自动续费的日期。</li>
-        <li><b>appointment 预约/到场</b>：面试、考试、会议、预约、订座等要你到场的时间。</li>
+        <li><b>renewal 续期/到期</b>：护照、保险、订阅、会员等到期或自动续费的日期；订阅收据上的计费周期结束日就是下次续费日。</li>
+        <li><b>appointment 预约/到场</b>：上课、考试、会议、面试、预约、订座等要你到场的时间。</li>
       </ul>
       <p>只写了"下周五"这种相对日期的，按收信日换算成具体日期。区间：截止类取最后一天，到场类取第一天。有具体时间就填时间。营销里的"优惠截止"不算（你不必做什么）。拿不准就勾「不确定」并写一句备注。</p>
-      <p>快捷键：<b>1 / 2 / 3</b> 选分类，<b>⌘/Ctrl + Enter</b> 保存并下一封，<b>J / K</b> 下一封 / 上一封。</p>
+      <p>快捷键：<b>1 / 2</b> 选分类，<b>⌘/Ctrl + Enter</b> 保存并下一封，<b>J / K</b> 下一封 / 上一封。</p>
     </details>
     <div id="mail"></div>
   </main>
   <section class="form">
     <h2>分类</h2>
     <div class="triage" id="triage">
-      <label><input type="radio" name="triage" value="reply"><span><b>1 · reply 要回复</b><small>有人在等你回信</small></span></label>
-      <label><input type="radio" name="triage" value="action"><span><b>2 · action 要处理</b><small>付款、提交、报名、出席……</small></span></label>
-      <label><input type="radio" name="triage" value="ignore"><span><b>3 · ignore 不用管</b><small>通知、收据、营销</small></span></label>
+      <label><input type="radio" name="triage" value="action"><span><b>1 · action 要注意</b><small>要做、要到场、要续费、课程消息</small></span></label>
+      <label><input type="radio" name="triage" value="ignore"><span><b>2 · ignore 不用管</b><small>营销、推送、收据、验证码</small></span></label>
     </div>
     <h2>带日期的事项 <button class="small" id="add" type="button">＋ 加一项</button></h2>
     <div id="items"></div>
@@ -177,7 +175,7 @@ $('save').onclick = save
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); save(); return }
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return
-  if (['1', '2', '3'].includes(e.key)) document.querySelectorAll('input[name=triage]')[Number(e.key) - 1].checked = true
+  if (['1', '2'].includes(e.key)) document.querySelectorAll('input[name=triage]')[Number(e.key) - 1].checked = true
   if (e.key === 'j') open(current + 1)
   if (e.key === 'k') open(current - 1)
 })

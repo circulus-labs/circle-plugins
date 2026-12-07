@@ -30,7 +30,7 @@ from pathlib import Path
 
 from .paths import NODE_DIR, SAMPLE_DIR, private_dir, results_dir
 
-TRIAGE = ("reply", "action", "ignore")
+TRIAGE = ("action", "ignore")
 KINDS = ("deadline", "bill", "renewal", "appointment")
 E_KINDS = ("bill", "renewal", "appointment")
 SEED = 6117
@@ -95,7 +95,9 @@ def predictions(runs: dict[str, dict], system: str) -> dict[str, dict]:
             out[mid] = {"triage": None, "attention": bool(r.get("alert")), "items": clean_items(r.get("items")), "no_triage": True}
             continue
         source = (r.get("raw") or {}) if system == "circle-raw" else r
-        triage = source.get("triage") if source.get("triage") in TRIAGE else None
+        # Circle never answers mail on its own, so an old-style "reply" counts as "action".
+        said = "action" if source.get("triage") == "reply" else source.get("triage")
+        triage = said if said in TRIAGE else None
         items = clean_items(source.get("items"))
         out[mid] = {
             "triage": triage,
@@ -429,7 +431,7 @@ def render(report: dict) -> str:
         conf = report["systems"][n].get("triage_confusion")
         if not conf:
             continue
-        lines += ["", f"Triage confusion, {n} (rows gold, columns predicted):", "", "| gold \\ pred | reply | action | ignore | none |", "|---|---|---|---|---|"]
+        lines += ["", f"Triage confusion, {n} (rows gold, columns predicted):", "", "| gold \\ pred | action | ignore | none |", "|---|---|---|---|"]
         for g in TRIAGE:
             lines.append(f"| {g} | " + " | ".join(str(conf[g][p]) for p in (*TRIAGE, "none")) + " |")
     return "\n".join(lines) + "\n"

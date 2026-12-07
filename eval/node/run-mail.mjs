@@ -27,8 +27,8 @@ const { values: opts } = parseArgs({
   },
 })
 
-const BASELINE_PROMPT = `Here is an email I received. Do I need to reply to it, do something else about it, or can I ignore it? Also list any dates I need to act by or be at (deadlines, bill due dates, renewals or expiries, appointments).
-Answer as JSON only: {"triage":"reply|action|ignore","items":[{"kind":"deadline|bill|renewal|appointment","title":"...","date":"YYYY-MM-DD","time":"HH:MM or empty"}]}
+const BASELINE_PROMPT = `Here is an email I received. Does it need my attention (something to do, somewhere to be, or something I should know), or can I ignore it? Also list any dates I need to act by or be at (deadlines, bill due dates, renewals or expiries, appointments).
+Answer as JSON only: {"triage":"action|ignore","items":[{"kind":"deadline|bill|renewal|appointment","title":"...","date":"YYYY-MM-DD","time":"HH:MM or empty"}]}
 
 `
 
