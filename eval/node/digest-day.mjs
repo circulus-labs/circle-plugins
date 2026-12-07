@@ -24,7 +24,7 @@ import { complete, parseJsonObject } from '../../packages/feeds/lib/llm.js'
 import { pickItems } from '../../packages/feeds/lib/pick.js'
 import { profileSubscriptions, profileTopics } from '../../packages/feeds/lib/profile.js'
 import { gatherCandidates, newsRss, parseFeed, urlKey } from '../../packages/feeds/lib/sources.js'
-import { openaiLlm } from './openai-llm.mjs'
+import { llmFor } from './openai-llm.mjs'
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date())
 const { values: opts } = parseArgs({
@@ -43,8 +43,8 @@ const window = { after: addDays(day, -1), before: addDays(day, 1) }
 // The digest is read in the morning: the day ends at 09:00 local time (or now, when that is earlier).
 const now = Math.min(Date.now(), Date.parse(`${day}T09:00:00+08:00`) + (live ? 15 * 3_600_000 : 0))
 
-const llm = openaiLlm()
-const model = { provider: 'openai', model: opts.model }
+const { llm, model } = llmFor(opts.model)
+const costLine = dollars => (dollars === undefined ? 'price not listed' : `≈ $${dollars.toFixed(4)}`)
 const profile = readFileSync(opts.profile, 'utf8')
 const topics = profileTopics(profile)
 const subscriptions = profileSubscriptions(profile)
@@ -111,4 +111,4 @@ mkdirSync(dir, { recursive: true })
 writeFileSync(join(dir, `${day}.json`), JSON.stringify(out, null, 1))
 const overlap = out.systems.circle.filter(k => out.systems.plain.includes(k)).length
 console.log(`  circle ${out.systems.circle.length}, plain ${out.systems.plain.length} (${overlap} shared with circle), generic ${out.systems.generic.length}; ${merged} near-duplicates merged`)
-console.log(`  ${llm.usage.calls} calls, ${llm.usage.input} in / ${llm.usage.output} out tokens, ≈ $${llm.cost(opts.model).toFixed(4)}`)
+console.log(`  ${llm.usage.calls} calls, ${llm.usage.input} in / ${llm.usage.output} out tokens, ${costLine(llm.cost(opts.model))}`)

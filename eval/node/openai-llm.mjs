@@ -1,5 +1,6 @@
 // A stand-in for dsh's `ctx.llm` in the evaluation: the same `stream()` shape the plugins' llm.js
-// reads (text deltas, then a finish), over OpenAI's chat completions API. It also counts tokens,
+// reads (text deltas, then a finish), over an OpenAI-style chat completions API (OpenAI, or
+// DeepSeek for deepseek-* models: Circle's default model). It also counts tokens,
 // so every run reports what it cost.
 
 const PRICES = {
@@ -8,7 +9,17 @@ const PRICES = {
   'gpt-6.1-terra': [1, 5],
 }
 
-export function openaiLlm({ apiKey = process.env.OPENAI_API_KEY, baseUrl = 'https://api.openai.com/v1' } = {}) {
+/** The client and the model reference (`{ provider, model }`) for a model name. */
+export function llmFor(name) {
+  if (name.startsWith('deepseek-')) {
+    const apiKey = process.env.DEEPSEEK_API_KEY
+    if (!apiKey) throw new Error('DEEPSEEK_API_KEY is not set (put it in eval/.env or pass --env-file)')
+    return { llm: openaiLlm({ apiKey, baseUrl: 'https://api.deepseek.com', tokenField: 'max_tokens' }), model: { provider: 'deepseek', model: name } }
+  }
+  return { llm: openaiLlm(), model: { provider: 'openai', model: name } }
+}
+
+export function openaiLlm({ apiKey = process.env.OPENAI_API_KEY, baseUrl = 'https://api.openai.com/v1', tokenField = 'max_completion_tokens' } = {}) {
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set (put it in eval/.env or pass --env-file)')
   const usage = { calls: 0, input: 0, output: 0, failures: 0 }
 
@@ -32,8 +43,10 @@ export function openaiLlm({ apiKey = process.env.OPENAI_API_KEY, baseUrl = 'http
 
   return {
     usage,
+    /** Dollars for the run, or undefined when the model's price is not in PRICES. */
     cost(model) {
-      const [i, o] = PRICES[model] ?? [0, 0]
+      if (!PRICES[model]) return undefined
+      const [i, o] = PRICES[model]
       return (usage.input * i + usage.output * o) / 1e6
     },
     stream({ model, system, messages, maxTokens = 4000, signal, reasoningEffort }) {
@@ -46,7 +59,7 @@ export function openaiLlm({ apiKey = process.env.OPENAI_API_KEY, baseUrl = 'http
                 ...(system ? [{ role: 'system', content: system }] : []),
                 ...messages.map(m => ({ role: m.role, content: m.content.map(c => c.text).join('') })),
               ],
-              max_completion_tokens: maxTokens,
+              [tokenField]: maxTokens,
               ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
             },
             signal,

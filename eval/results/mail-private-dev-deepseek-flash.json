@@ -1,0 +1,544 @@
+{
+ "split": "dev",
+ "model": "deepseek-flash",
+ "data": "private",
+ "scoredAt": "2026-12-07T15:52:17+00:00",
+ "messages": 28,
+ "unsure_left_out": 0,
+ "gold": {
+  "triage": {
+   "action": 14,
+   "ignore": 14
+  },
+  "items": {
+   "appointment": 8,
+   "deadline": 5,
+   "renewal": 1
+  },
+  "messages_with_items": 13
+ },
+ "systems": {
+  "circle": {
+   "messages": 28,
+   "errors": 0,
+   "triage_accuracy": 0.9285714285714286,
+   "attention": {
+    "precision": 0.875,
+    "recall": 1.0,
+    "f1": 0.9333333333333333
+   },
+   "items": {
+    "precision": 0.8235294117647058,
+    "recall": 1.0,
+    "f1": 0.9032258064516129,
+    "gold": 14,
+    "predicted": 17,
+    "matched": 14,
+    "missed": 0,
+    "wrong_date": 0,
+    "wrong_date_off_by_one": 0,
+    "invented": 3,
+    "invented_on_dateless_mail": 2,
+    "kind_accuracy": 1.0,
+    "time_accuracy": 1.0,
+    "time_invented": 0
+   },
+   "reminders": {
+    "precision": 0.8,
+    "recall": 0.8888888888888888,
+    "f1": 0.8421052631578947,
+    "gold": 9,
+    "correct": 8,
+    "missed": 1,
+    "false": 2
+   },
+   "triage_confusion": {
+    "action": {
+     "action": 14,
+     "ignore": 0,
+     "none": 0
+    },
+    "ignore": {
+     "action": 2,
+     "ignore": 12,
+     "none": 0
+    }
+   },
+   "triage_per_class": {
+    "action": {
+     "precision": 0.875,
+     "recall": 1.0,
+     "f1": 0.9333333333333333
+    },
+    "ignore": {
+     "precision": 1.0,
+     "recall": 0.8571428571428571,
+     "f1": 0.9230769230769231
+    }
+   },
+   "triage_macro_f1": 0.9282051282051282,
+   "not_run": 0,
+   "ci95": {
+    "triage_accuracy": [
+     0.8214285714285714,
+     1.0
+    ],
+    "attention_f1": [
+     0.8148148148148148,
+     1.0
+    ],
+    "items_f1": [
+     0.7333333333333333,
+     1.0
+    ],
+    "reminders_f1": [
+     0.5714285714285714,
+     1.0
+    ]
+   },
+   "breakdown": {
+    "pdf:no PDF": {
+     "messages": 28,
+     "triage_accuracy": 0.9285714285714286,
+     "attention_f1": 0.9333333333333333,
+     "items": {
+      "gold": 14,
+      "matched": 14,
+      "missed": 0,
+      "invented": 3,
+      "recall": 1.0,
+      "precision": 0.8235294117647058
+     }
+    },
+    "stratum:admin": {
+     "messages": 8,
+     "triage_accuracy": 1.0,
+     "attention_f1": 1.0,
+     "items": {
+      "gold": 6,
+      "matched": 6,
+      "missed": 0,
+      "invented": 1,
+      "recall": 1.0,
+      "precision": 0.8571428571428571
+     }
+    },
+    "stratum:deadline": {
+     "messages": 8,
+     "triage_accuracy": 0.875,
+     "attention_f1": 0.8888888888888888,
+     "items": {
+      "gold": 5,
+      "matched": 5,
+      "missed": 0,
+      "invented": 2,
+      "recall": 1.0,
+      "precision": 0.7142857142857143
+     }
+    },
+    "stratum:inbox": {
+     "messages": 12,
+     "triage_accuracy": 0.9166666666666666,
+     "attention_f1": 0.8888888888888888,
+     "items": {
+      "gold": 3,
+      "matched": 3,
+      "missed": 0,
+      "invented": 0,
+      "recall": 1.0,
+      "precision": 1.0
+     }
+    }
+   }
+  },
+  "circle-raw": {
+   "messages": 28,
+   "errors": 0,
+   "triage_accuracy": 0.9285714285714286,
+   "attention": {
+    "precision": 0.875,
+    "recall": 1.0,
+    "f1": 0.9333333333333333
+   },
+   "items": {
+    "precision": 0.7777777777777778,
+    "recall": 1.0,
+    "f1": 0.875,
+    "gold": 14,
+    "predicted": 18,
+    "matched": 14,
+    "missed": 0,
+    "wrong_date": 0,
+    "wrong_date_off_by_one": 0,
+    "invented": 4,
+    "invented_on_dateless_mail": 3,
+    "kind_accuracy": 1.0,
+    "time_accuracy": 1.0,
+    "time_invented": 0
+   },
+   "reminders": {
+    "precision": 0.8,
+    "recall": 0.8888888888888888,
+    "f1": 0.8421052631578947,
+    "gold": 9,
+    "correct": 8,
+    "missed": 1,
+    "false": 2
+   },
+   "triage_confusion": {
+    "action": {
+     "action": 14,
+     "ignore": 0,
+     "none": 0
+    },
+    "ignore": {
+     "action": 2,
+     "ignore": 12,
+     "none": 0
+    }
+   },
+   "triage_per_class": {
+    "action": {
+     "precision": 0.875,
+     "recall": 1.0,
+     "f1": 0.9333333333333333
+    },
+    "ignore": {
+     "precision": 1.0,
+     "recall": 0.8571428571428571,
+     "f1": 0.9230769230769231
+    }
+   },
+   "triage_macro_f1": 0.9282051282051282,
+   "not_run": 0,
+   "ci95": {
+    "triage_accuracy": [
+     0.8214285714285714,
+     1.0
+    ],
+    "attention_f1": [
+     0.8148148148148148,
+     1.0
+    ],
+    "items_f1": [
+     0.6956521739130435,
+     1.0
+    ],
+    "reminders_f1": [
+     0.5714285714285714,
+     1.0
+    ]
+   },
+   "breakdown": {
+    "pdf:no PDF": {
+     "messages": 28,
+     "triage_accuracy": 0.9285714285714286,
+     "attention_f1": 0.9333333333333333,
+     "items": {
+      "gold": 14,
+      "matched": 14,
+      "missed": 0,
+      "invented": 4,
+      "recall": 1.0,
+      "precision": 0.7777777777777778
+     }
+    },
+    "stratum:admin": {
+     "messages": 8,
+     "triage_accuracy": 1.0,
+     "attention_f1": 1.0,
+     "items": {
+      "gold": 6,
+      "matched": 6,
+      "missed": 0,
+      "invented": 1,
+      "recall": 1.0,
+      "precision": 0.8571428571428571
+     }
+    },
+    "stratum:deadline": {
+     "messages": 8,
+     "triage_accuracy": 0.875,
+     "attention_f1": 0.8888888888888888,
+     "items": {
+      "gold": 5,
+      "matched": 5,
+      "missed": 0,
+      "invented": 2,
+      "recall": 1.0,
+      "precision": 0.7142857142857143
+     }
+    },
+    "stratum:inbox": {
+     "messages": 12,
+     "triage_accuracy": 0.9166666666666666,
+     "attention_f1": 0.8888888888888888,
+     "items": {
+      "gold": 3,
+      "matched": 3,
+      "missed": 0,
+      "invented": 1,
+      "recall": 1.0,
+      "precision": 0.75
+     }
+    }
+   }
+  },
+  "baseline": {
+   "messages": 28,
+   "errors": 0,
+   "triage_accuracy": 0.8928571428571429,
+   "attention": {
+    "precision": 0.8235294117647058,
+    "recall": 1.0,
+    "f1": 0.9032258064516129
+   },
+   "items": {
+    "precision": 0.5833333333333334,
+    "recall": 1.0,
+    "f1": 0.7368421052631579,
+    "gold": 14,
+    "predicted": 24,
+    "matched": 14,
+    "missed": 0,
+    "wrong_date": 0,
+    "wrong_date_off_by_one": 0,
+    "invented": 10,
+    "invented_on_dateless_mail": 4,
+    "kind_accuracy": 0.9285714285714286,
+    "time_accuracy": 1.0,
+    "time_invented": 0
+   },
+   "reminders": {
+    "precision": 0.8,
+    "recall": 0.8888888888888888,
+    "f1": 0.8421052631578947,
+    "gold": 9,
+    "correct": 8,
+    "missed": 1,
+    "false": 2
+   },
+   "triage_confusion": {
+    "action": {
+     "action": 14,
+     "ignore": 0,
+     "none": 0
+    },
+    "ignore": {
+     "action": 3,
+     "ignore": 11,
+     "none": 0
+    }
+   },
+   "triage_per_class": {
+    "action": {
+     "precision": 0.8235294117647058,
+     "recall": 1.0,
+     "f1": 0.9032258064516129
+    },
+    "ignore": {
+     "precision": 1.0,
+     "recall": 0.7857142857142857,
+     "f1": 0.88
+    }
+   },
+   "triage_macro_f1": 0.8916129032258064,
+   "not_run": 0,
+   "ci95": {
+    "triage_accuracy": [
+     0.75,
+     1.0
+    ],
+    "attention_f1": [
+     0.7586206896551724,
+     1.0
+    ],
+    "items_f1": [
+     0.5882352941176471,
+     0.8571428571428571
+    ],
+    "reminders_f1": [
+     0.5714285714285714,
+     1.0
+    ]
+   },
+   "breakdown": {
+    "pdf:no PDF": {
+     "messages": 28,
+     "triage_accuracy": 0.8928571428571429,
+     "attention_f1": 0.9032258064516129,
+     "items": {
+      "gold": 14,
+      "matched": 14,
+      "missed": 0,
+      "invented": 10,
+      "recall": 1.0,
+      "precision": 0.5833333333333334
+     }
+    },
+    "stratum:admin": {
+     "messages": 8,
+     "triage_accuracy": 1.0,
+     "attention_f1": 1.0,
+     "items": {
+      "gold": 6,
+      "matched": 6,
+      "missed": 0,
+      "invented": 5,
+      "recall": 1.0,
+      "precision": 0.5454545454545454
+     }
+    },
+    "stratum:deadline": {
+     "messages": 8,
+     "triage_accuracy": 0.875,
+     "attention_f1": 0.8888888888888888,
+     "items": {
+      "gold": 5,
+      "matched": 5,
+      "missed": 0,
+      "invented": 2,
+      "recall": 1.0,
+      "precision": 0.7142857142857143
+     }
+    },
+    "stratum:inbox": {
+     "messages": 12,
+     "triage_accuracy": 0.8333333333333334,
+     "attention_f1": 0.8,
+     "items": {
+      "gold": 3,
+      "matched": 3,
+      "missed": 0,
+      "invented": 3,
+      "recall": 1.0,
+      "precision": 0.5
+     }
+    }
+   }
+  },
+  "v0": {
+   "messages": 28,
+   "errors": 0,
+   "triage_accuracy": null,
+   "attention": {
+    "precision": 0.9230769230769231,
+    "recall": 0.8571428571428571,
+    "f1": 0.8888888888888888
+   },
+   "items": {
+    "precision": 1.0,
+    "recall": 0.7857142857142857,
+    "f1": 0.88,
+    "gold": 14,
+    "predicted": 11,
+    "matched": 11,
+    "missed": 3,
+    "wrong_date": 0,
+    "wrong_date_off_by_one": 0,
+    "invented": 0,
+    "invented_on_dateless_mail": 0,
+    "kind_accuracy": 0.2727272727272727,
+    "time_accuracy": 1.0,
+    "time_invented": 0
+   },
+   "reminders": {
+    "precision": 1.0,
+    "recall": 0.4444444444444444,
+    "f1": 0.6153846153846154,
+    "gold": 9,
+    "correct": 4,
+    "missed": 5,
+    "false": 0
+   },
+   "not_run": 0,
+   "ci95": {
+    "triage_accuracy": null,
+    "attention_f1": [
+     0.7272727272727273,
+     1.0
+    ],
+    "items_f1": [
+     0.7272727272727273,
+     1.0
+    ],
+    "reminders_f1": [
+     0.2222222222222222,
+     0.8888888888888888
+    ]
+   },
+   "breakdown": {
+    "pdf:no PDF": {
+     "messages": 28,
+     "triage_accuracy": null,
+     "attention_f1": 0.8888888888888888,
+     "items": {
+      "gold": 14,
+      "matched": 11,
+      "missed": 3,
+      "invented": 0,
+      "recall": 0.7857142857142857,
+      "precision": 1.0
+     }
+    },
+    "stratum:admin": {
+     "messages": 8,
+     "triage_accuracy": null,
+     "attention_f1": 0.9090909090909091,
+     "items": {
+      "gold": 6,
+      "matched": 5,
+      "missed": 1,
+      "invented": 0,
+      "recall": 0.8333333333333334,
+      "precision": 1.0
+     }
+    },
+    "stratum:deadline": {
+     "messages": 8,
+     "triage_accuracy": null,
+     "attention_f1": 1.0,
+     "items": {
+      "gold": 5,
+      "matched": 3,
+      "missed": 2,
+      "invented": 0,
+      "recall": 0.6,
+      "precision": 1.0
+     }
+    },
+    "stratum:inbox": {
+     "messages": 12,
+     "triage_accuracy": null,
+     "attention_f1": 0.75,
+     "items": {
+      "gold": 3,
+      "matched": 3,
+      "missed": 0,
+      "invented": 0,
+      "recall": 1.0,
+      "precision": 1.0
+     }
+    }
+   }
+  }
+ },
+ "circle_minus_baseline_ci95": {
+  "triage_accuracy": [
+   0.0,
+   0.1071428571428572
+  ],
+  "items_f1": [
+   0.06964285714285712,
+   0.2857142857142857
+  ],
+  "invented_items": [
+   -12,
+   -3
+  ],
+  "reminders_f1": [
+   0.0,
+   0.0
+  ]
+ }
+}
