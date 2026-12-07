@@ -113,6 +113,11 @@ export function findDates(text, anchorMs, timeZone = 'Asia/Singapore') {
   // Absolute dates first, so "Friday, 11 December" reads as 11 December.
   scan(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, m => (valid(+m[1], +m[2], +m[3]) ? ymd(+m[1], +m[2], +m[3]) : undefined))
   scan(/(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/g, m => (m[1] ? (valid(+m[1], +m[2], +m[3]) ? ymd(+m[1], +m[2], +m[3]) : undefined) : inferYear(anchor, +m[2], +m[3])))
+  // Booking systems write 07-Dec-2026.
+  scan(new RegExp(`\\b(\\d{1,2})-${MONTH}-(\\d{4})\\b`, 'gi'), m => {
+    const month = MONTHS[m[2].slice(0, m[2].toLowerCase().startsWith('sept') ? 4 : 3).toLowerCase()]
+    return valid(+m[3], month, +m[1]) ? ymd(+m[3], month, +m[1]) : undefined
+  })
   scan(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+(\\d{4}))?\\b`, 'gi'), m => {
     const month = MONTHS[m[2].slice(0, m[2].toLowerCase().startsWith('sept') ? 4 : 3).toLowerCase()]
     return m[3] ? (valid(+m[3], month, +m[1]) ? ymd(+m[3], month, +m[1]) : undefined) : inferYear(anchor, month, +m[1])
@@ -146,8 +151,8 @@ export function findDates(text, anchorMs, timeZone = 'Asia/Singapore') {
     if (m[1]) return [weekdayIn(anchor, wd, 0), true]
     return [nextWeekday(anchor, wd), true]
   })
-  scan(/\b(?:in|within)\s+(\d{1,3}|one|two|three|seven|ten|fourteen|thirty)\s+(calendar\s+)?(days?|weeks?)\b/gi, m => {
-    const words = { one: 1, two: 2, three: 3, seven: 7, ten: 10, fourteen: 14, thirty: 30 }
+  scan(/\b(?:in|within)\s+(\d{1,3}|a|an|one|two|three|seven|ten|fourteen|thirty)\s+(calendar\s+)?(days?|weeks?)\b/gi, m => {
+    const words = { a: 1, an: 1, one: 1, two: 2, three: 3, seven: 7, ten: 10, fourteen: 14, thirty: 30 }
     const n = /^\d+$/.test(m[1]) ? Number(m[1]) : words[m[1].toLowerCase()]
     return [addDays(anchor.date, /^week/i.test(m[3]) ? 7 * n : n), true]
   })

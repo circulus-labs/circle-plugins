@@ -17,6 +17,7 @@ test('absolute dates in the usual shapes', () => {
   assert.deepEqual(dates('2027年1月5日前缴费'), ['2027-01-05'])
   assert.deepEqual(dates('payment due 12/01/2027'), ['2027-01-12']) // day first
   assert.deepEqual(dates('due 01/13/2027'), ['2027-01-13']) // month first only when it must be
+  assert.deepEqual(dates('When 07-Dec-2026 10:00 AM'), ['2026-12-07']) // booking systems
 })
 
 test('a month and day with no year is the next one', () => {
@@ -26,6 +27,7 @@ test('a month and day with no year is the next one', () => {
 
 test('relative dates count from the day the mail arrived', () => {
   assert.deepEqual(dates('reply by tomorrow'), ['2026-12-04'])
+  assert.deepEqual(dates('the competition ends in a week'), ['2026-12-10'])
   assert.deepEqual(dates('by Friday'), ['2026-12-04'])
   assert.deepEqual(dates('this Friday'), ['2026-12-04'])
   assert.deepEqual(dates('next Friday'), ['2026-12-11'])
