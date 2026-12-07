@@ -91,6 +91,11 @@ function fakeWorld() {
         world.images.set(image[1], Buffer.from(body))
         return Response.json({ ok: true })
       }
+      if (path === '/v1/agent/connectors') return Response.json({ connectors: world.connectors ?? [] })
+      if (path.startsWith('/v1/agent/mail')) {
+        const since = Number(new URL(url).searchParams.get('since'))
+        return Response.json({ alerts: (world.mail ?? []).filter(a => a.alertedAt >= since) })
+      }
       if (path.startsWith('/v1/agent/history')) {
         const since = Number(new URL(url).searchParams.get('since'))
         return Response.json({ messages: world.messages.filter(m => m.seq > since), latestSeq: world.messages.at(-1)?.seq ?? 0 })
@@ -580,8 +585,10 @@ test('background: subscriptions, stories already shown, and the morning top 5 co
     // Then the top 5 of what came in since yesterday, as a note.
     assert.match(prompts.digest, /Yesterday's top 5: \(none\)/)
     const note = world.items.find(i => i.kind === 'note')
-    assert.equal(note.title, '今日 Top 3 · 12月4日')
-    assert.match(note.summary, /^1\.【新】Transformer 预测比特币（加密货币预测） — 你在做加密预测\n2\.【新】Qwen 4 能在笔记本上跑/)
+    assert.equal(note.title, '早报 · 12月4日')
+    assert.equal(note.topic, '早报')
+    assert.match(note.summary, /^新闻 今日 Top 3\n\n【今日 Top 3】\n1\.【新】Transformer 预测比特币（加密货币预测） — 你在做加密预测\n2\.【新】Qwen 4 能在笔记本上跑/)
+    assert.doesNotMatch(note.summary, /邮件/, 'no Gmail: no mail part')
     assert.match(note.summary, /这是第一份每日 Top 5/)
     const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
     assert.equal(state.digestDay, '2026-12-04')
@@ -607,9 +614,29 @@ test('background: subscriptions, stories already shown, and the morning top 5 co
     assert.equal(llm2.calls.length, 1)
     assert.match(llm2.calls[0].messages[0].content[0].text, /Yesterday's top 5:\n\(1\) Transformer 预测比特币 \[加密货币预测\]/)
     const second = world.items.find(i => i.kind === 'note' && i.title.includes('12月5日'))
-    assert.match(second.summary, /^1\.【跟进昨天第 1 条】比特币预测论文作者回应质疑/)
+    assert.match(second.summary, /\n1\.【跟进昨天第 1 条】比特币预测论文作者回应质疑/)
     assert.match(second.summary, /3\.【新】Rust 2027 路线图/) // a "follows" out of range counts as new
     assert.match(second.summary, /和昨天比：2 条新故事，1 条是昨天的后续；昨天的「Qwen 4 能在笔记本上跑」等 2 条今天没有新进展。/)
+
+    // The morning after, with Gmail connected and no news worth a top 5: the brief is the mail part.
+    const third = NOW + 2 * DAY
+    world.connectors = [{ id: 'gmail' }]
+    world.mail = [
+      { messageId: 'old', subject: '上周的会议纪要', from: 'Lab <lab@x.sg>', triage: 'reply', alertedAt: NOW, items: [{ kind: 'bill', title: '电费账单', date: '2026-12-09', amount: 'S$84.20' }] },
+      { messageId: 'm1', subject: 'Project deadline moved', from: 'Prof. Tan <tan@ntu.edu.sg>', triage: 'action', alertedAt: third - 3600_000, receivedAt: third - 3600_000, items: [{ kind: 'deadline', title: '交报告', date: '2026-12-06', time: '23:59', clashes: ['组会'] }] },
+      { messageId: 'm2', subject: 'Your statement', from: 'Bank', alertedAt: third - 7200_000 },
+    ]
+    world.state.lastRefreshAt = third
+    const llm3 = fakeLlm({})
+    const morning = jobsFor(world, dir, { llm: llm3, web: fakeWeb({}), now: () => third, config: { digestHour: 8, timeZone: 'Asia/Singapore' } })
+    morning.nextProfileCheck = Infinity
+    await morning.tick()
+    assert.equal(llm3.calls.length, 0, 'under three new stories: no model call')
+    const brief = world.items.find(i => i.kind === 'note' && i.title === '早报 · 12月6日')
+    assert.equal(
+      brief.summary,
+      '邮件 1 封要处理、2 个日期临近\n\n【邮件】\n· 处理：Project deadline moved（Prof. Tan）\n· 今天 截止：交报告 23:59（同一天：组会）\n· 12月9日 周三 账单：电费账单 S$84.20',
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

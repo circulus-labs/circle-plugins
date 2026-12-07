@@ -1,9 +1,10 @@
 // The feed's background work in a Circle agent: every little while, ask the gateway for the feed's
 // state; when a device asked for a refresh, or the last one is old enough, look for news on the
 // USER.md topics and subscriptions, drop stories already shown, and post the best; about once a
-// day, if there was new conversation, rewrite USER.md from it; and each morning post the day's
-// top 5 as a note. The jobs run on the user's chosen model and report to the gateway, which shows
+// day, if there was new conversation, rewrite USER.md from it; and each morning post the brief
+// (早报): the mail that needs the user and dates coming up, then the day's top 5 news. The jobs run on the user's chosen model and report to the gateway, which shows
 // the state (refreshing, last error) in the client's 动态 panel.
+import { briefNote, mailBrief } from './brief.js'
 import { dedupeCandidates } from './dedupe.js'
 import { dailyDigest, localDay, localHour } from './digest.js'
 import { LlmError } from './llm.js'
@@ -233,8 +234,8 @@ export class FeedJobs {
   }
 
   /**
-   * Posts the day's top 5 as a note, ranked from the news posted since the last digest, and keeps
-   * them for tomorrow's comparison. Failures are logged and tried again an hour later.
+   * Posts the morning brief: the mail part, and the day's top 5 ranked from the news posted since
+   * the last digest (kept for tomorrow's comparison). Failures are logged and tried again an hour later.
    */
   async digest(model, signal) {
     const now = this.now()
@@ -249,14 +250,33 @@ export class FeedJobs {
       const since = Math.max(saved.digestAt ?? 0, now - DAY)
       const items = recent.filter(r => r.kind !== 'note' && !r.hidden && !before.has(r.id) && r.createdAt > since)
       const result = await dailyDigest({ llm: this.llm, model, profile, items, recent, yesterday: saved.digestTop ?? [], now, timeZone: this.timeZone, signal })
-      if (result) await this.gateway.post([{ kind: 'note', topic: '每日 Top 5', ...result.note }], signal)
+      const mail = await this.mailPart(since, now, signal)
+      const note = briefNote({ mail, news: result?.note, now, timeZone: this.timeZone })
+      if (note) await this.gateway.post([{ kind: 'note', topic: '早报', ...note }], signal)
       this.state.write({ ...this.state.read(), digestDay: day, ...(result ? { digestAt: now, digestTop: result.top } : {}) })
-      this.log(result ? `daily top ${result.top.length} posted` : `no daily digest: ${items.length} new items`)
+      this.log(note ? `morning brief posted (${result ? `top ${result.top.length}` : 'no news'}, ${mail ? `${mail.todo.length} mail, ${mail.dates.length} dates` : 'no Gmail'})` : `no morning brief: ${items.length} new items`)
       return result
     } catch (error) {
       if (signal?.aborted || this.controller.signal.aborted) throw error
       this.nextDigestTry = now + HOUR
       this.log(`daily digest failed: ${error.message}`)
+      return undefined
+    }
+  }
+
+  /**
+   * The brief's mail part, or undefined when Gmail is not connected or the gateway cannot say.
+   * Mail to act on counts from `since` (the last brief); dates come from two weeks of alerts.
+   */
+  async mailPart(since, now, signal) {
+    try {
+      const connectors = await this.gateway.connectors(signal)
+      if (!connectors.some(c => c.id === 'gmail')) return undefined
+      const alerts = await this.gateway.mail(now - 14 * DAY, signal)
+      return mailBrief(alerts, { now, since, timeZone: this.timeZone })
+    } catch (error) {
+      if (signal?.aborted) throw error
+      this.log(`morning brief without mail: ${error.message}`)
       return undefined
     }
   }
