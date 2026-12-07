@@ -1,6 +1,7 @@
 // The Gmail plugin against a fake dsh context, a fake gateway and a fake Gmail API.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { tinyPdf } from './pdf.js'
 import { apply, labelChange, sendReason, TOOLS } from '../lib/index.js'
 import { buildMessage, htmlToText, normalizeAddress } from '../lib/gmail.js'
 
@@ -108,6 +109,7 @@ function fakeWorld({ connected = true, scopes = [MODIFY], tools = {} } = {}) {
       world.modified.push(body)
       return new Response(null, { status: 204 })
     }
+    if (path === '/messages/m1/attachments/a1') return Response.json({ data: tinyPdf('Lunch menu: laksa, chicken rice').toString('base64url') })
     const trashed = /^\/messages\/(m\d)\/trash$/.exec(path)
     if (trashed && init.method === 'POST') {
       world.trashed.push(trashed[1])
@@ -196,6 +198,7 @@ test('search and read return readable text with ids, without lecturing', async (
   assert.match(message, /周五一起吃饭吗？\n— Alice/)
   assert.doesNotMatch(message, /<p>|untrusted/i)
   assert.match(message, /Attachments: menu\.pdf \(application\/pdf, 20 KB\)/)
+  assert.match(message, /--- PDF attachment: menu\.pdf ---\nLunch menu: laksa, chicken rice/, 'PDF text is included')
 
   const thread = await tool('gmail_read').execute({ message_id: 'm1', whole_thread: true }, exec())
   assert.match(thread, /Thread t1: 2 messages, oldest first/)

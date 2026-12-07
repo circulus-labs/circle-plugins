@@ -1,0 +1,4 @@
+# Real mail, labels, ratings and OAuth tokens never leave this machine.
+data/private/
+results/private/
+.env

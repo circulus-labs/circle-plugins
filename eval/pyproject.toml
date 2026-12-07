@@ -1,0 +1,20 @@
+[project]
+name = "circle-eval"
+version = "0.1.0"
+description = "Evaluation harness for Circle's inbox (A), news digest (B) and life-admin (E) modules."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-api-python-client>=2.150",
+    "google-auth-oauthlib>=1.2",
+]
+
+[project.scripts]
+circle-eval = "circle_eval.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/circle_eval"]

@@ -1,0 +1,8 @@
+{"id": "s01", "system": "baseline", "model": "fixture", "triage": "action", "items": [{"kind": "deadline", "title": "Assignment 2", "date": "2026-12-10", "time": "23:59"}]}
+{"id": "s02", "system": "baseline", "model": "fixture", "triage": "action", "items": []}
+{"id": "s03", "system": "baseline", "model": "fixture", "triage": "action", "items": [{"kind": "appointment", "title": "Dinner", "date": "2026-12-05", "time": "19:00"}]}
+{"id": "s04", "system": "baseline", "model": "fixture", "triage": "ignore", "items": [{"kind": "deadline", "title": "Sale ends", "date": "2026-12-12"}]}
+{"id": "s05", "system": "baseline", "model": "fixture", "triage": "action", "items": [{"kind": "renewal", "title": "Student's Pass", "date": "2027-02-28"}]}
+{"id": "s06", "system": "baseline", "model": "fixture", "triage": "action", "items": [{"kind": "appointment", "title": "Dental", "date": "2026-12-08", "time": "14:30"}]}
+{"id": "s07", "system": "baseline", "model": "fixture", "triage": "action", "items": [{"kind": "deadline", "title": "宿舍续住申请", "date": "2026-12-11"}]}
+{"id": "s08", "system": "baseline", "model": "fixture", "triage": "ignore", "items": []}

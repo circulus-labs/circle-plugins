@@ -1,0 +1,8 @@
+{"id": "s01", "system": "v0", "model": "fixture", "alert": true, "items": [{"kind": "deadline", "title": "作业", "date": "2026-12-10"}]}
+{"id": "s02", "system": "v0", "model": "fixture", "alert": false, "items": []}
+{"id": "s03", "system": "v0", "model": "fixture", "alert": true, "items": []}
+{"id": "s04", "system": "v0", "model": "fixture", "alert": false, "items": []}
+{"id": "s05", "system": "v0", "model": "fixture", "alert": false, "items": []}
+{"id": "s06", "system": "v0", "model": "fixture", "alert": true, "items": []}
+{"id": "s07", "system": "v0", "model": "fixture", "alert": true, "items": []}
+{"id": "s08", "system": "v0", "model": "fixture", "alert": false, "items": []}

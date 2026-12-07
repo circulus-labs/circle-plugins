@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>邮件标注</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e2e1db;
+  --accent: #2f5d50; --accent-soft: #e3efe9; --warn: #9a5b12; --warn-soft: #fbf0dd; --sel: #2f5d50;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #9b9a93; --line: #33332f;
+    --accent: #8cc4ae; --accent-soft: #24352e; --warn: #e6b56b; --warn-soft: #3a2f1d; --sel: #8cc4ae; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; }
+.app { display: grid; grid-template-columns: 260px 1fr 380px; height: 100vh; }
+aside.list { border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
+.progress { position: sticky; top: 0; background: var(--panel); padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.list button { all: unset; display: block; width: 100%; padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.list button[aria-current="true"] { background: var(--accent-soft); }
+.list .meta { color: var(--muted); font-size: 11px; }
+.list .done::before { content: "✓ "; color: var(--accent); font-weight: 600; }
+main { overflow: auto; padding: 20px 28px 60px; }
+details.guide { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; }
+details.guide summary { cursor: pointer; font-weight: 600; }
+.head h1 { font-size: 19px; margin: 0 0 6px; }
+.head .row { color: var(--muted); font-size: 13px; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); margin-right: 6px; }
+pre.body { white-space: pre-wrap; word-break: break-word; font: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-top: 14px; }
+details.att { margin-top: 12px; }
+details.att pre { white-space: pre-wrap; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; max-height: 480px; overflow: auto; }
+section.form { border-left: 1px solid var(--line); background: var(--panel); padding: 18px; overflow: auto; }
+.form h2 { font-size: 14px; margin: 0 0 8px; }
+.triage { display: grid; gap: 6px; margin-bottom: 18px; }
+.triage label { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.triage label:has(input:checked) { border-color: var(--sel); background: var(--accent-soft); }
+.triage small { display: block; color: var(--muted); }
+.item { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; display: grid; gap: 6px; }
+.item .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+input, select, textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; width: 100%; }
+button.small { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button.primary { font: inherit; width: 100%; margin-top: 14px; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: var(--panel); font-weight: 600; cursor: pointer; }
+.hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.err { color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 6px 8px; font-size: 13px; margin-top: 8px; display: none; }
+.check { display: flex; gap: 6px; align-items: center; font-size: 13px; margin-top: 10px; }
+.check input { width: auto; }
+@media (max-width: 1000px) {
+  .app { grid-template-columns: 1fr; height: auto; }
+  aside.list { max-height: 30vh; }
+  section.form { border-left: 0; border-top: 1px solid var(--line); }
+  main { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="list" id="list"></aside>
+  <main>
+    <details class="guide" open>
+      <summary>标注规则（开始前读一遍，标的时候别看系统输出）</summary>
+      <p><b>分类</b>（站在你自己的角度）：</p>
+      <ul>
+        <li><b>action 要注意</b>：要做的事（付款、提交、报名、续期、领取……）、要到场的（上课、考试、会议、面试、自己订的座位和讨论室）、会扣费或到期的订阅和会员、课程和申请的消息、等你回信的邮件（Circle 不会自己回信，所以也算这一类）。</li>
+        <li><b>ignore 不用管</b>：新闻稿、营销、职位推送、社交通知、验证码、一次性消费的收据、已经办完的确认。</li>
+      </ul>
+      <p><b>带日期的事项</b>：只标邮件里（含 PDF 附件）<b>在收信日之后</b>、需要你在某天之前做完或到场的事。</p>
+      <ul>
+        <li><b>deadline 截止</b>：提交、报名、回复、申请等的最后期限。</li>
+        <li><b>bill 账单</b>：付款到期日。</li>
+        <li><b>renewal 续期/到期</b>：护照、保险、订阅、会员等到期或自动续费的日期；订阅收据上的计费周期结束日就是下次续费日。</li>
+        <li><b>appointment 预约/到场</b>：上课、考试、会议、面试、预约、订座等要你到场的时间。</li>
+      </ul>
+      <p>只写了"下周五"这种相对日期的，按收信日换算成具体日期。区间：截止类取最后一天，到场类取第一天。有具体时间就填时间。营销里的"优惠截止"不算（你不必做什么）。拿不准就勾「不确定」并写一句备注。</p>
+      <p>快捷键：<b>1 / 2</b> 选分类，<b>⌘/Ctrl + Enter</b> 保存并下一封，<b>J / K</b> 下一封 / 上一封。</p>
+    </details>
+    <div id="mail"></div>
+  </main>
+  <section class="form">
+    <h2>分类</h2>
+    <div class="triage" id="triage">
+      <label><input type="radio" name="triage" value="action"><span><b>1 · action 要注意</b><small>要做、要到场、要续费、课程消息</small></span></label>
+      <label><input type="radio" name="triage" value="ignore"><span><b>2 · ignore 不用管</b><small>营销、推送、收据、验证码</small></span></label>
+    </div>
+    <h2>带日期的事项 <button class="small" id="add" type="button">＋ 加一项</button></h2>
+    <div id="items"></div>
+    <div class="hint" id="noitems">没有就不用加。</div>
+    <label class="check"><input type="checkbox" id="unsure"> 不确定</label>
+    <textarea id="note" rows="2" placeholder="备注（可选）" style="margin-top:6px"></textarea>
+    <button class="primary" id="save" type="button">保存并下一封（⌘/Ctrl + Enter）</button>
+    <div class="err" id="err"></div>
+  </section>
+</div>
+<template id="itemTpl">
+  <div class="item">
+    <div class="two">
+      <select class="kind">
+        <option value="deadline">deadline 截止</option>
+        <option value="bill">bill 账单</option>
+        <option value="renewal">renewal 续期/到期</option>
+        <option value="appointment">appointment 预约/到场</option>
+      </select>
+      <button class="small del" type="button">删除</button>
+    </div>
+    <input class="title" placeholder="是什么（简短）">
+    <div class="two"><input class="date" type="date"><input class="time" type="time"></div>
+  </div>
+</template>
+<script>
+let messages = []
+let current = 0
+const $ = id => document.getElementById(id)
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const when = ms => ms ? new Date(ms).toLocaleString('zh-CN', { timeZone: 'Asia/Singapore', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' }) : ''
+
+async function loadList() {
+  messages = await (await fetch('/api/messages')).json()
+  renderList()
+}
+function renderList() {
+  const done = messages.filter(m => m.labeled).length
+  $('list').innerHTML = `<div class="progress">已标 ${done} / ${messages.length}<div class="bar"><i style="width:${(100 * done / messages.length).toFixed(1)}%"></i></div></div>` +
+    messages.map((m, i) => `<button data-i="${i}" aria-current="${i === current}"><span class="${m.labeled ? 'done' : ''}">${esc(m.subject || '（无主题）')}</span><div class="meta">${m.split} · ${m.stratum} · ${esc(m.from.replace(/<.*>/, '').trim())}</div></button>`).join('')
+  $('list').querySelectorAll('button').forEach(b => b.onclick = () => open(Number(b.dataset.i)))
+}
+function addItem(item = {}) {
+  const node = $('itemTpl').content.firstElementChild.cloneNode(true)
+  node.querySelector('.kind').value = item.kind ?? 'deadline'
+  node.querySelector('.title').value = item.title ?? ''
+  node.querySelector('.date').value = item.date ?? ''
+  node.querySelector('.time').value = item.time ?? ''
+  node.querySelector('.del').onclick = () => { node.remove(); $('noitems').style.display = $('items').children.length ? 'none' : '' }
+  $('items').appendChild(node)
+  $('noitems').style.display = 'none'
+  return node
+}
+async function open(i) {
+  current = Math.max(0, Math.min(messages.length - 1, i))
+  const { message: m, label } = await (await fetch(`/api/message/${messages[current].id}`)).json()
+  $('mail').innerHTML = `<div class="head"><h1>${esc(m.subject || '（无主题）')}</h1>
+    <div class="row"><span class="tag">${m.split}</span><span class="tag">${m.stratum}</span></div>
+    <div class="row">发件人：${esc(m.from)}</div><div class="row">收件人：${esc(m.to)}${m.cc ? ' · 抄送：' + esc(m.cc) : ''}</div>
+    <div class="row">收到：${esc(when(m.receivedAt))}</div>
+    ${m.attachmentNames?.length ? `<div class="row">附件：${esc(m.attachmentNames.join('，'))}</div>` : ''}</div>
+    <pre class="body">${esc(m.body || '（没有正文）')}</pre>
+    ${(m.attachments || []).map(a => `<details class="att" open><summary>PDF：${esc(a.name)}${a.text ? '' : '（读不出文字）'}</summary>${a.text ? `<pre>${esc(a.text)}</pre>` : ''}</details>`).join('')}`
+  document.querySelector('main').scrollTop = 0
+  document.querySelectorAll('input[name=triage]').forEach(r => r.checked = r.value === label?.triage)
+  $('items').innerHTML = ''
+  for (const item of label?.items ?? []) addItem(item)
+  $('noitems').style.display = $('items').children.length ? 'none' : ''
+  $('unsure').checked = !!label?.unsure
+  $('note').value = label?.note ?? ''
+  $('err').style.display = 'none'
+  renderList()
+  $('list').querySelector(`[data-i="${current}"]`)?.scrollIntoView({ block: 'nearest' })
+}
+async function save() {
+  const triage = document.querySelector('input[name=triage]:checked')?.value
+  const items = [...$('items').children].map(n => ({ kind: n.querySelector('.kind').value, title: n.querySelector('.title').value, date: n.querySelector('.date').value, time: n.querySelector('.time').value }))
+  const fail = text => { $('err').textContent = text; $('err').style.display = 'block' }
+  if (!triage) return fail('先选一个分类。')
+  if (items.some(i => !i.date)) return fail('每个事项都要填日期（不需要的就删掉）。')
+  const res = await fetch(`/api/label/${messages[current].id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ triage, items, unsure: $('unsure').checked, note: $('note').value }) })
+  if (!res.ok) return fail((await res.json()).error ?? '保存失败')
+  messages[current].labeled = true
+  const next = messages.findIndex((m, i) => i > current && !m.labeled)
+  open(next >= 0 ? next : Math.min(current + 1, messages.length - 1))
+}
+$('add').onclick = () => addItem().querySelector('.title').focus()
+$('save').onclick = save
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); save(); return }
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return
+  if (['1', '2'].includes(e.key)) document.querySelectorAll('input[name=triage]')[Number(e.key) - 1].checked = true
+  if (e.key === 'j') open(current + 1)
+  if (e.key === 'k') open(current - 1)
+})
+loadList().then(() => open(Math.max(0, messages.findIndex(m => !m.labeled))))
+</script>
+</body>
+</html>

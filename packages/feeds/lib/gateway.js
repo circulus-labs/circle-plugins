@@ -68,6 +68,16 @@ export class FeedsGateway {
     return this.call('GET', `/v1/agent/history?since=${since}&limit=${limit}`, undefined, signal)
   }
 
+  /** The connected accounts (`[{ id, … }]`); the brief has a mail part only when Gmail is one. */
+  async connectors(signal) {
+    return (await this.call('GET', '/v1/agent/connectors', undefined, signal)).connectors ?? []
+  }
+
+  /** Mail alerts recorded since `since` (epoch ms), oldest first, each with `alertedAt`. */
+  async mail(since, signal) {
+    return (await this.call('GET', `/v1/agent/mail?since=${since}`, undefined, signal)).alerts ?? []
+  }
+
   async call(method, path, body, signal) {
     const binary = body instanceof Uint8Array
     let res
