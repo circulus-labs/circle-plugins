@@ -10,7 +10,7 @@ const MAIL_LINES = 4
 const AHEAD_DAYS = 7
 
 const KIND = { deadline: '截止', bill: '账单', renewal: '续期', appointment: '预约' }
-const TRIAGE = { reply: '回复', action: '处理' }
+const TRIAGE = { action: '处理' }
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 const clip = (text, limit) => {
@@ -40,7 +40,7 @@ function dayLabel(today, day) {
 
 /**
  * The mail part from recent alerts: `{ todo, dates }` where `todo` is the mail since `since` waiting
- * for a reply or an action (newest first) and `dates` the dated items from today to a week ahead (soonest
+ * for the user (newest first) and `dates` the dated items from today to a week ahead (soonest
  * first). Alerts without items fall back to their `deadline`.
  */
 export function mailBrief(alerts, { now = Date.now(), since = 0, timeZone = 'UTC' } = {}) {

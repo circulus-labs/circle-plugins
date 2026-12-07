@@ -622,7 +622,7 @@ test('background: subscriptions, stories already shown, and the morning top 5 co
     const third = NOW + 2 * DAY
     world.connectors = [{ id: 'gmail' }]
     world.mail = [
-      { messageId: 'old', subject: '上周的会议纪要', from: 'Lab <lab@x.sg>', triage: 'reply', alertedAt: NOW, items: [{ kind: 'bill', title: '电费账单', date: '2026-12-09', amount: 'S$84.20' }] },
+      { messageId: 'old', subject: '上周的会议纪要', from: 'Lab <lab@x.sg>', triage: 'action', alertedAt: NOW, items: [{ kind: 'bill', title: '电费账单', date: '2026-12-09', amount: 'S$84.20' }] },
       { messageId: 'm1', subject: 'Project deadline moved', from: 'Prof. Tan <tan@ntu.edu.sg>', triage: 'action', alertedAt: third - 3600_000, receivedAt: third - 3600_000, items: [{ kind: 'deadline', title: '交报告', date: '2026-12-06', time: '23:59', clashes: ['组会'] }] },
       { messageId: 'm2', subject: 'Your statement', from: 'Bank', alertedAt: third - 7200_000 },
     ]
