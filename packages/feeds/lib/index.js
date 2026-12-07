@@ -48,7 +48,8 @@ const text = {
 export function profileSection(profile) {
   const how =
     'When the user tells you something lasting about themselves or their preferences, or asks you to remember it, update USER.md with your file tools: ' +
-    'keep its sections (## 关于我, ## 偏好, ## 关注的话题 with "- topic — search query" lines that pick the news in 动态, ## 不感兴趣) and keep it short. ' +
+    'keep its sections (## 关于我, ## 偏好, ## 关注的话题 with "- topic — search query" lines that pick the news in 动态, ## 订阅 with feeds the user asked to follow: ' +
+    '"- r/<subreddit>", "- arxiv:<list, e.g. cs.CL>", "- youtube:<channel id>" or "- <RSS or Atom link>", each with " — topic" if useful, ## 不感兴趣) and keep it short. ' +
     'Never put secrets in it (passwords, keys, account or ID numbers).'
   if (!profile) return `# The user's profile\n\nThere is no USER.md in the workspace yet; Circle writes one from your conversations. ${how}`
   return (

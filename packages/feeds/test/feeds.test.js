@@ -120,7 +120,7 @@ function fakeLlm(answers) {
     calls,
     stream(options) {
       calls.push(options)
-      const kind = options.system.includes('You keep USER.md') ? 'profile' : 'pick'
+      const kind = options.system.includes('You keep USER.md') ? 'profile' : options.system.includes('daily top') ? 'digest' : 'pick'
       const answer = answers[kind]
       return (async function* () {
         if (answer instanceof Error) {
@@ -293,6 +293,7 @@ test('in Circle: the tools read, post to and refresh the feed', async () => {
 })
 
 function jobsFor(world, dir, { llm, web, config = {}, now = () => NOW } = {}) {
+  config = { digestHour: null, ...config }
   return new FeedJobs({
     gateway: feedsGatewayFromEnv(ENV, world.fetch),
     llm,
@@ -322,7 +323,15 @@ test('background: the first profile is written from the conversation, then the f
     assert.match(profilePrompt, /\(none yet: write the first version\)/)
     assert.match(profilePrompt, /\[\d{4}-\d\d-\d\d user\] 我在 NTU 读数据科学/)
     assert.equal(readFileSync(join(dir, 'USER.md'), 'utf8'), PROFILE.trim() + '\n')
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')), { profiledSeq: 9, profiledAt: NOW })
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')), {
+      profiledSeq: 9,
+      profiledAt: NOW,
+      // The stories' original titles, so the same story under another link is not posted again.
+      shown: [
+        { title: 'Transformers beat LSTMs on BTC', at: NOW },
+        { title: 'Agent framework poisoned on PyPI', at: NOW },
+      ],
+    })
     assert.equal(world.state.profiledAt, NOW)
     assert.equal(world.items.length, 2)
 
@@ -526,4 +535,82 @@ test('pages, links and the pick prompt', () => {
   assert.match(prompt, /^Today is 2026-12-04\./)
   assert.match(prompt, /\[0\] t — s, date unknown, topic: x\n {4}\(no text\)/)
   assert.doesNotMatch(prompt, /Already in the feed/)
+})
+
+test('background: subscriptions, stories already shown, and the morning top 5 compared with yesterday', async () => {
+  const dir = tempDir()
+  try {
+    const world = fakeWorld()
+    writeFileSync(join(dir, 'USER.md'), PROFILE.replace('## 不感兴趣', '## 订阅\n- r/LocalLLaMA — 本地大模型\n\n## 不感兴趣'))
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ profiledAt: NOW, profiledSeq: 1, shown: [{ title: 'Agent framework poisoned on PyPI', at: NOW - DAY }] }))
+    world.state.profiledAt = NOW
+    world.pages.set('https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day', {
+      type: 'application/atom+xml',
+      body:
+        '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>top scoring links : LocalLLaMA</title>' +
+        '<entry><title>Qwen 4 runs on a laptop</title><link href="https://www.reddit.com/r/LocalLLaMA/comments/q4/"/><updated>2026-12-04T00:30:00+00:00</updated><content type="html">&lt;p&gt;Benchmarks inside&lt;/p&gt;</content></entry>' +
+        '</feed>',
+    })
+    // Already in the feed from earlier today; one of them opened.
+    world.items.push(
+      { id: 'feed_old1', kind: 'news', title: '旧闻一', topic: 'AI 安全', url: 'https://x.example/1', liked: false, createdAt: NOW - 3 * 3600_000, openedAt: NOW - 3600_000 },
+      { id: 'feed_old2', kind: 'news', title: '旧闻二', topic: '加密货币预测', url: 'https://x.example/2', liked: false, createdAt: NOW - 3 * 3600_000 },
+    )
+    const results = searchResults()
+    results['AI agent security news'].push({ url: 'https://other.example/poisoned', title: 'Agent Framework Poisoned on PyPI - Other Outlet', snippet: '' })
+    const prompts = {}
+    const llm = fakeLlm({
+      pick: options => {
+        prompts.pick = options.messages[0].content[0].text
+        return JSON.stringify({ items: [{ i: 0, title: 'Transformer 预测比特币', summary: '新论文。', topic: '加密货币预测' }, { i: 1, title: 'Qwen 4 能在笔记本上跑', summary: '社区测了。', topic: '本地大模型' }] })
+      },
+      digest: options => {
+        prompts.digest = options.messages[0].content[0].text
+        return JSON.stringify({ top: [{ i: 1, why: '你在做加密预测', follows: null }, { i: 0, why: '可以本地跑', follows: null }, { i: 7, why: 'out of range' }, { i: 2, why: '' }] })
+      },
+    })
+    const jobs = jobsFor(world, dir, { llm, web: fakeWeb(results), config: { digestHour: 8, timeZone: 'Asia/Singapore' } })
+    await jobs.tick()
+
+    // The subscription is a candidate; the story shown yesterday is not, under either link.
+    assert.match(prompts.pick, /Qwen 4 runs on a laptop — top scoring links : LocalLLaMA, 2026-12-04, topic: 本地大模型, \(订阅\)/)
+    assert.doesNotMatch(prompts.pick, /poisoned/i)
+    assert.match(prompts.pick, /The user opened \(read\):\n- 旧闻一 \(AI 安全\)/)
+
+    // Then the top 5 of what came in since yesterday, as a note.
+    assert.match(prompts.digest, /Yesterday's top 5: \(none\)/)
+    const note = world.items.find(i => i.kind === 'note')
+    assert.equal(note.title, '今日 Top 3 · 12月4日')
+    assert.match(note.summary, /^1\.【新】Transformer 预测比特币（加密货币预测） — 你在做加密预测\n2\.【新】Qwen 4 能在笔记本上跑/)
+    assert.match(note.summary, /这是第一份每日 Top 5/)
+    const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+    assert.equal(state.digestDay, '2026-12-04')
+    assert.deepEqual(state.digestTop.map(t => t.title), ['Transformer 预测比特币', 'Qwen 4 能在笔记本上跑', '旧闻一'])
+
+    // Once a day only.
+    const calls = llm.calls.length
+    await jobs.tick()
+    assert.equal(llm.calls.length, calls)
+
+    // The next morning: a follow-up of yesterday's first story is marked as such.
+    const tomorrow = NOW + DAY
+    world.items.unshift(
+      { id: 'feed_n1', kind: 'news', title: '比特币预测论文作者回应质疑', topic: '加密货币预测', liked: false, createdAt: tomorrow - 3600_000 },
+      { id: 'feed_n2', kind: 'news', title: '新加坡发布 AI 治理框架', topic: '新加坡科技', liked: false, createdAt: tomorrow - 3600_000 },
+      { id: 'feed_n3', kind: 'news', title: 'Rust 2027 路线图', topic: '新加坡科技', liked: false, createdAt: tomorrow - 3600_000 },
+    )
+    world.state.lastRefreshAt = tomorrow
+    const llm2 = fakeLlm({ digest: () => JSON.stringify({ top: [{ i: 0, why: '后续', follows: 1 }, { i: 1, why: '本地', follows: null }, { i: 2, why: 'x', follows: 9 }] }) })
+    const next = jobsFor(world, dir, { llm: llm2, web: fakeWeb({}), now: () => tomorrow, config: { digestHour: 8, timeZone: 'Asia/Singapore' } })
+    next.nextProfileCheck = Infinity
+    await next.tick()
+    assert.equal(llm2.calls.length, 1)
+    assert.match(llm2.calls[0].messages[0].content[0].text, /Yesterday's top 5:\n\(1\) Transformer 预测比特币 \[加密货币预测\]/)
+    const second = world.items.find(i => i.kind === 'note' && i.title.includes('12月5日'))
+    assert.match(second.summary, /^1\.【跟进昨天第 1 条】比特币预测论文作者回应质疑/)
+    assert.match(second.summary, /3\.【新】Rust 2027 路线图/) // a "follows" out of range counts as new
+    assert.match(second.summary, /和昨天比：2 条新故事，1 条是昨天的后续；昨天的「Qwen 4 能在笔记本上跑」等 2 条今天没有新进展。/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
