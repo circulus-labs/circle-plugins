@@ -118,6 +118,18 @@ export class GatewayConnectors {
     return res.json()
   }
 
+  /** The user's open 目标 and tasks (for same-day clashes); empty when the gateway has none or refuses. */
+  async reminders(signal) {
+    try {
+      const res = await this.call('GET', '/v1/agent/reminders', signal)
+      if (!res.ok) return []
+      const body = await res.json()
+      return Array.isArray(body?.reminders) ? body.reminders : []
+    } catch {
+      return []
+    }
+  }
+
   /** Drops a cached token the provider refused (e.g. revoked meanwhile). */
   forget(id) {
     this.tokens.delete(id)

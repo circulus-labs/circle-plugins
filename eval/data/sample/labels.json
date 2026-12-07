@@ -1,0 +1,130 @@
+{
+ "s01": {
+  "triage": "action",
+  "items": [
+   {
+    "kind": "deadline",
+    "title": "交 SC9999 作业 2",
+    "date": "2026-12-10",
+    "time": "23:59"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s02": {
+  "triage": "action",
+  "items": [
+   {
+    "kind": "bill",
+    "title": "电费 S$84.20",
+    "date": "2026-12-18"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s03": {
+  "triage": "reply",
+  "items": [
+   {
+    "kind": "appointment",
+    "title": "和 Alex 吃晚饭",
+    "date": "2026-12-04",
+    "time": "19:00"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s04": {
+  "triage": "ignore",
+  "items": [],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s05": {
+  "triage": "action",
+  "items": [
+   {
+    "kind": "renewal",
+    "title": "学生准证到期",
+    "date": "2027-02-28"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s06": {
+  "triage": "action",
+  "items": [
+   {
+    "kind": "appointment",
+    "title": "看牙",
+    "date": "2026-12-08",
+    "time": "14:30"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s07": {
+  "triage": "action",
+  "items": [
+   {
+    "kind": "deadline",
+    "title": "宿舍续住申请",
+    "date": "2026-12-11"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s08": {
+  "triage": "ignore",
+  "items": [],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s09": {
+  "triage": "ignore",
+  "items": [
+   {
+    "kind": "renewal",
+    "title": "StreamFlix 订阅续费",
+    "date": "2026-12-06"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ },
+ "s10": {
+  "triage": "reply",
+  "items": [
+   {
+    "kind": "deadline",
+    "title": "发项目草稿给 Wong 教授",
+    "date": "2026-12-03",
+    "time": "12:00"
+   },
+   {
+    "kind": "appointment",
+    "title": "和 Wong 教授开会",
+    "date": "2026-12-03",
+    "time": "15:00"
+   }
+  ],
+  "note": "",
+  "unsure": false,
+  "labeledAt": "2026-12-07T00:00:00Z"
+ }
+}

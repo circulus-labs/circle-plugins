@@ -75,7 +75,14 @@ export async function readThread(http, token, id, signal) {
   return { threadId: m.threadId, messages: messages.map(message => parseMessage(message, each)) }
 }
 
-function parseMessage(m, maxChars) {
+/** Downloads one attachment's bytes (`attachmentId` from a read message's `attachments`). */
+export async function attachmentBytes(http, token, messageId, attachmentId, signal) {
+  const res = await call(http, token, `/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`, { signal })
+  return Buffer.from(res.data ?? '', 'base64url')
+}
+
+/** A Gmail `format=full` message as readable text, headers and attachment list (exported for the evaluation harness). */
+export function parseMessage(m, maxChars = MAX_BODY_CHARS) {
   const headers = m.payload?.headers ?? []
   const plain = []
   const html = []
@@ -83,7 +90,7 @@ function parseMessage(m, maxChars) {
   walk(m.payload, part => {
     const type = (part.mimeType ?? '').toLowerCase()
     if (part.filename) {
-      attachments.push({ name: part.filename, type, size: part.body?.size ?? 0 })
+      attachments.push({ name: part.filename, type, size: part.body?.size ?? 0, ...(part.body?.attachmentId ? { attachmentId: part.body.attachmentId } : {}) })
     } else if (part.body?.data && type === 'text/plain') {
       plain.push(decodePart(part))
     } else if (part.body?.data && type === 'text/html') {
@@ -102,6 +109,8 @@ function parseMessage(m, maxChars) {
     date: header(headers, 'Date'),
     subject: header(headers, 'Subject'),
     labels: m.labelIds ?? [],
+    snippet: decodeEntities(m.snippet ?? ''),
+    ...(Number(m.internalDate) ? { receivedAt: Number(m.internalDate) } : {}),
     body,
     truncated,
     attachments,
