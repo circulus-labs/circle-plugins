@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-notion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Circle's Notion connector for dsh: search, read and add to pages, with an internal integration secret the user pastes in Circle.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}

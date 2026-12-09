@@ -1,10 +1,11 @@
 // The user's plugin settings from Circle (Settings → 插件), enforced in dsh: which tools are offered,
 // and what the pre-execute gate decides. permissions.js is the same file in papers, reminders and
-// feeds; this tests it through the reminders plugin, and checks every TOOLS table.
+// feeds (and recap); this tests it through the reminders plugin, and checks every TOOLS table.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { TOOLS as FEED_TOOLS } from '../../feeds/lib/index.js'
+import { TOOLS as RECAP_TOOLS } from '../../recap/lib/index.js'
 import { KEYS as PAPER_KEYS, TOOLS as PAPER_TOOLS } from '../../papers/lib/index.js'
 import { apply, TOOLS } from '../lib/index.js'
 
@@ -76,6 +77,7 @@ test('the TOOLS tables, and the papers KEYS, match the gateway catalog', () => {
     ['papers', PAPER_TOOLS],
     ['reminders', TOOLS],
     ['feeds', FEED_TOOLS],
+    ['recap', RECAP_TOOLS],
   ]) {
     const block = catalog.slice(catalog.indexOf(`id: '${id}'`))
     for (const [name, spec] of Object.entries(tools)) {

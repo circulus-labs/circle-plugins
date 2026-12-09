@@ -12,8 +12,16 @@ importers:
 
   packages/feeds: {}
 
+  packages/github: {}
+
   packages/gmail: {}
 
+  packages/huggingface: {}
+
+  packages/notion: {}
+
   packages/papers: {}
+
+  packages/recap: {}
 
   packages/reminders: {}
