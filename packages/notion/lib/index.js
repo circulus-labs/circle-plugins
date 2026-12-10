@@ -1,5 +1,6 @@
 // Circle's Notion connector for dsh: search, read pages, query databases; with the user's
-// approval, create pages and append to them.
+// approval, create, append to and edit pages. Page content goes through Notion's own markdown
+// endpoints (Notion-flavored Markdown), so the model reads and writes the page as Notion stores it.
 //
 // The user makes an internal integration in Notion, shares the pages Circle may see with it, and
 // pastes its secret in Circle (Settings → Connectors → Notion); Circle registers no Notion app.
@@ -9,8 +10,10 @@ export const name = 'circle-notion'
 export const inject = ['tools', 'systemPrompt']
 
 const API = 'https://api.notion.com'
-/** Same as the gateway's NOTION_VERSION. */
+/** Same as the gateway's NOTION_VERSION; for search, properties and database queries. */
 export const NOTION_VERSION = '2022-06-28'
+/** The markdown endpoints (GET/PATCH /v1/pages/{id}/markdown, POST /v1/pages with `markdown`). */
+export const MARKDOWN_VERSION = '2026-03-11'
 
 /** Must match the gateway's catalog (gateway/src/connectors.ts). */
 export const TOOLS = {
@@ -19,6 +22,7 @@ export const TOOLS = {
   notion_query_database: { access: 'read', defaultPolicy: 'allow' },
   notion_create_page: { access: 'write', defaultPolicy: 'ask' },
   notion_append: { access: 'write', defaultPolicy: 'ask' },
+  notion_edit_page: { access: 'write', defaultPolicy: 'ask' },
 }
 
 export function notionGuide(account) {
@@ -27,14 +31,19 @@ export function notionGuide(account) {
     '',
     "You can read the user's Notion with the notion_* tools: only the pages and databases they shared with Circle's integration.",
     '- notion_search finds pages and databases by title (empty query: the recently edited ones); notion_read_page reads one; notion_query_database lists a database\'s rows.',
-    '- Write (notion_create_page, notion_append) only when the user asks; Circle shows them the text to approve.',
+    '- Write (notion_create_page, notion_append, notion_edit_page) only when the user asks; Circle shows them the text to approve.',
+    '- Content is Notion-flavored Markdown, both ways. Standard markdown works: # headings, - and 1. lists, - [ ] to-dos, > quotes, **bold**, *italic*, `code`, [links](url), ``` code blocks, pipe tables (with the | --- | row), ---. Notion extras are tags, e.g. <callout icon="💡">text</callout>, <toggle>Title\n\nchildren</toggle>, <span color="red">text</span>, <mention url="..."/>.',
+    '- To change part of a page, read it first and edit with notion_edit_page (exact old text → new text); keep tags you see (mentions, <page>, <database>) as they are.',
     '- If something the user mentions is not found, it may not be shared with the integration: tell them to add Circle under the page\'s ··· → Connections.',
   ].join('\n')
 }
 
-export function notion(http, token, path, { method, body, signal } = {}) {
-  return requestJson(http, `${API}${path}`, { method, body, signal, what: 'Notion', headers: { authorization: `Bearer ${token}`, 'notion-version': NOTION_VERSION } }).then(r => r.data)
+export function notion(http, token, path, { method, body, signal, version = NOTION_VERSION } = {}) {
+  return requestJson(http, `${API}${path}`, { method, body, signal, what: 'Notion', headers: { authorization: `Bearer ${token}`, 'notion-version': version } }).then(r => r.data)
 }
+
+/** What Notion said it changed or dropped while parsing the markdown, for the model to see. */
+const warningsOf = r => (Array.isArray(r?.warnings) && r.warnings.length ? `\nNotion warnings: ${r.warnings.map(w => w?.message ?? w?.code).join('; ')}` : '')
 
 /** A page or database id from an id or a notion.so URL (the 32 hex digits at the end). */
 export function notionId(value) {
@@ -91,95 +100,9 @@ export function propertyText(p) {
   }
 }
 
-/** Notion blocks -> markdown-ish text. */
-export function blocksToText(blocks, depth = 0) {
-  const pad = '  '.repeat(depth)
-  const out = []
-  let n = 0
-  for (const b of blocks ?? []) {
-    const t = plain(b?.[b?.type]?.rich_text)
-    switch (b?.type) {
-      case 'heading_1':
-        out.push(`${pad}# ${t}`)
-        break
-      case 'heading_2':
-        out.push(`${pad}## ${t}`)
-        break
-      case 'heading_3':
-        out.push(`${pad}### ${t}`)
-        break
-      case 'bulleted_list_item':
-        out.push(`${pad}- ${t}`)
-        break
-      case 'numbered_list_item':
-        out.push(`${pad}${++n}. ${t}`)
-        break
-      case 'to_do':
-        out.push(`${pad}- [${b.to_do?.checked ? 'x' : ' '}] ${t}`)
-        break
-      case 'quote':
-      case 'callout':
-        out.push(`${pad}> ${t}`)
-        break
-      case 'code':
-        out.push(`${pad}\`\`\`${b.code?.language ?? ''}\n${t}\n${pad}\`\`\``)
-        break
-      case 'toggle':
-        out.push(`${pad}▸ ${t}`)
-        break
-      case 'divider':
-        out.push(`${pad}---`)
-        break
-      case 'child_page':
-        out.push(`${pad}[page] ${b.child_page?.title ?? ''} (${b.id})`)
-        break
-      case 'child_database':
-        out.push(`${pad}[database] ${b.child_database?.title ?? ''} (${b.id})`)
-        break
-      case 'paragraph':
-        out.push(`${pad}${t}`)
-        break
-      default:
-        if (t) out.push(`${pad}${t}`)
-        else if (b?.type) out.push(`${pad}[${b.type}]`)
-    }
-    if (b?.type !== 'numbered_list_item') n = 0
-    if (b?._children) out.push(blocksToText(b._children, depth + 1))
-  }
-  return out.join('\n')
-}
-
-/** Markdown-ish text -> Notion blocks (headings, lists, to-dos, quotes, dividers, paragraphs). */
-export function textToBlocks(text) {
-  const rich = s => [{ type: 'text', text: { content: s.slice(0, 2000) } }]
-  const blocks = []
-  for (const line of String(text ?? '').split('\n')) {
-    const l = line.trimEnd()
-    if (!l.trim()) continue
-    let m
-    if ((m = /^(#{1,3})\s+(.*)$/.exec(l))) blocks.push({ type: `heading_${m[1].length}`, [`heading_${m[1].length}`]: { rich_text: rich(m[2]) } })
-    else if ((m = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/.exec(l))) blocks.push({ type: 'to_do', to_do: { rich_text: rich(m[2]), checked: m[1] !== ' ' } })
-    else if ((m = /^\s*[-*]\s+(.*)$/.exec(l))) blocks.push({ type: 'bulleted_list_item', bulleted_list_item: { rich_text: rich(m[1]) } })
-    else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) blocks.push({ type: 'numbered_list_item', numbered_list_item: { rich_text: rich(m[1]) } })
-    else if ((m = /^>\s?(.*)$/.exec(l))) blocks.push({ type: 'quote', quote: { rich_text: rich(m[1]) } })
-    else if (/^-{3,}$/.test(l.trim())) blocks.push({ type: 'divider', divider: {} })
-    else blocks.push({ type: 'paragraph', paragraph: { rich_text: rich(l) } })
-  }
-  return blocks.slice(0, 100)
-}
-
 export function definitions(http) {
   const api = (token, path, opts) => notion(http, token, path, opts)
-  const children = async (token, id, signal, limit) => {
-    const out = []
-    let cursor
-    do {
-      const page = await api(token, `/v1/blocks/${id}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`, { signal })
-      out.push(...(page?.results ?? []))
-      cursor = page?.has_more ? page.next_cursor : undefined
-    } while (cursor && out.length < limit)
-    return out.slice(0, limit)
-  }
+  const md = (token, path, opts) => notion(http, token, path, { ...opts, version: MARKDOWN_VERSION })
   return [
     {
       name: 'notion_search',
@@ -204,24 +127,19 @@ export function definitions(http) {
     },
     {
       name: 'notion_read_page',
-      description: 'Read a Notion page: its properties and content (nested blocks one level deep).',
-      parameters: { type: 'object', properties: { page: { type: 'string', description: 'Page id or URL.' } }, required: ['page'], additionalProperties: false },
+      description: 'Read a Notion page: its properties and its content as Notion-flavored Markdown. Also takes a block id from an earlier "not shown" note, to read that part of a long page.',
+      parameters: { type: 'object', properties: { page: { type: 'string', description: 'Page id or URL, or a block id.' } }, required: ['page'], additionalProperties: false },
       async run(args, token, signal) {
         const id = notionId(requireString(args, 'page'))
-        const page = await api(token, `/v1/pages/${id}`, { signal })
-        const blocks = await children(token, id, signal, 300)
-        let nested = 0
-        for (const b of blocks) {
-          if (b.has_children && nested < 15 && !['child_page', 'child_database'].includes(b.type)) {
-            nested += 1
-            b._children = await children(token, b.id, signal, 50).catch(() => [])
-          }
-        }
-        const props = Object.entries(page.properties ?? {})
+        // A block id has no page object; its markdown still reads.
+        const [page, body] = await Promise.all([api(token, `/v1/pages/${id}`, { signal }).catch(() => null), md(token, `/v1/pages/${id}/markdown?markdown_version=v2`, { signal })])
+        const props = Object.entries(page?.properties ?? {})
           .filter(([, p]) => p.type !== 'title')
           .map(([k, p]) => [k, propertyText(p)])
           .filter(([, v]) => v !== '')
-        return [`# ${titleOf(page)}`, `edited ${shortTime(page.last_edited_time)} · ${page.url ?? ''}`, ...props.map(([k, v]) => `${k}: ${v}`), '', clip(blocksToText(blocks), 30_000)].join('\n')
+        const more = body?.truncated && body.unknown_block_ids?.length ? `\n\n(Not shown: long or unshared parts. Read them with notion_read_page on: ${body.unknown_block_ids.slice(0, 20).join(', ')})` : ''
+        const head = page ? [`# ${titleOf(page)}`, `edited ${shortTime(page.last_edited_time)} · ${page.url ?? ''}`, ...props.map(([k, v]) => `${k}: ${v}`), ''] : []
+        return [...head, clip(body?.markdown ?? '', 30_000) + more].join('\n')
       },
     },
     {
@@ -252,7 +170,7 @@ export function definitions(http) {
     },
     {
       name: 'notion_create_page',
-      description: 'Create a page under a page or a database, with markdown-like content (# headings, - lists, - [ ] to-dos, > quotes). Only when the user asked.',
+      description: 'Create a page under a page or a database, its content in Notion-flavored Markdown. Only when the user asked.',
       parameters: {
         type: 'object',
         properties: { parent: { type: 'string', description: 'Parent page or database id or URL.' }, parent_is_database: { type: 'boolean' }, title: { type: 'string' }, content: { type: 'string' } },
@@ -270,22 +188,48 @@ export function definitions(http) {
         } else {
           body = { parent: { page_id: parent }, properties: { title: { title: [{ text: { content: title } }] } } }
         }
-        const blocks = textToBlocks(args.content)
-        if (blocks.length) body.children = blocks
-        const page = await api(token, '/v1/pages', { method: 'POST', body, signal })
-        return `Created "${title}": ${page.url ?? page.id}`
+        const content = optionalString(args, 'content')
+        if (content) Object.assign(body, { markdown: content, markdown_version: 'v2' })
+        const page = await md(token, '/v1/pages', { method: 'POST', body, signal })
+        return `Created "${title}": ${page.url ?? page.id}${warningsOf(page)}`
       },
     },
     {
       name: 'notion_append',
-      description: 'Append markdown-like content to the end of a Notion page. Only when the user asked.',
+      description: 'Add Notion-flavored Markdown to the end of a Notion page. Only when the user asked.',
       parameters: { type: 'object', properties: { page: { type: 'string' }, content: { type: 'string' } }, required: ['page', 'content'], additionalProperties: false },
       async run(args, token, signal) {
         const id = notionId(requireString(args, 'page'))
-        const blocks = textToBlocks(requireString(args, 'content'))
-        if (!blocks.length) throw new Error('content is empty')
-        await api(token, `/v1/blocks/${id}/children`, { method: 'PATCH', body: { children: blocks }, signal })
-        return `Appended ${blocks.length} block(s).`
+        const content = requireString(args, 'content')
+        const r = await md(token, `/v1/pages/${id}/markdown`, { method: 'PATCH', body: { markdown_version: 'v2', type: 'insert_content', insert_content: { content, position: { type: 'end' } } }, signal })
+        return `Added to the page.${warningsOf(r)}`
+      },
+    },
+    {
+      name: 'notion_edit_page',
+      description: "Change parts of a Notion page: each edit replaces an exact piece of the page's markdown (as notion_read_page shows it) with new markdown. Read the page first. Only when the user asked.",
+      parameters: {
+        type: 'object',
+        properties: {
+          page: { type: 'string' },
+          edits: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 50,
+            items: { type: 'object', properties: { old: { type: 'string' }, new: { type: 'string' }, all: { type: 'boolean', description: 'Replace every match, not just one.' } }, required: ['old', 'new'], additionalProperties: false },
+          },
+        },
+        required: ['page', 'edits'],
+        additionalProperties: false,
+      },
+      async run(args, token, signal) {
+        const id = notionId(requireString(args, 'page'))
+        const edits = (Array.isArray(args.edits) ? args.edits : []).filter(e => typeof e?.old === 'string' && e.old && typeof e?.new === 'string')
+        if (!edits.length) throw new Error('give at least one edit with old and new text')
+        const content_updates = edits.slice(0, 50).map(e => ({ old_str: e.old, new_str: e.new, ...(e.all ? { replace_all_matches: true } : {}) }))
+        // Deleting what an edit does not name stays off: a wrong match should fail, not erase.
+        const r = await md(token, `/v1/pages/${id}/markdown`, { method: 'PATCH', body: { markdown_version: 'v2', type: 'update_content', update_content: { content_updates } }, signal })
+        return `Edited the page (${content_updates.length} change${content_updates.length > 1 ? 's' : ''}).${warningsOf(r)}`
       },
     },
   ]
@@ -297,6 +241,8 @@ export function describe(name, args) {
       return `在 Notion 新建页面「${args.title ?? ''}」${args.content ? `：${String(args.content).slice(0, 200)}` : ''}`
     case 'notion_append':
       return `往 Notion 页面追加：${String(args.content ?? '').slice(0, 300)}`
+    case 'notion_edit_page':
+      return `修改 Notion 页面：${(Array.isArray(args.edits) ? args.edits : []).slice(0, 3).map(e => `「${String(e?.old ?? '').slice(0, 60)}」→「${String(e?.new ?? '').slice(0, 60)}」`).join('；')}`
     case 'notion_search':
       return `搜索 Notion：${args.query ?? ''}`
     default:
