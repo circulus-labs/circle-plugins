@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-recap",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Circle's 回顾 plugin for dsh: while the user is away, a read-only subagent looks through their connected accounts and posts a recap.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}

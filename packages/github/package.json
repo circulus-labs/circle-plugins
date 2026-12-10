@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-github",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Circle's GitHub connector for dsh: the user's activity, notifications, repos, issues and security alerts, with a personal access token they paste in Circle.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}

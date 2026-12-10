@@ -1,0 +1,24 @@
+{
+  "name": "@circle/dsh-huggingface",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Circle's Hugging Face connector for dsh: search the Hub and read the user's models, datasets and Spaces, with a token they paste in Circle.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5",
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}
