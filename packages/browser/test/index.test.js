@@ -207,7 +207,7 @@ test('looking, clicking and site lookups skip the Auto review; using logins and 
   assert.deepEqual(reviewed, [])
   // Every tool is either listed or reviewed, and these three are reviewed.
   const others = [...tools.keys()].filter(name => !NO_REVIEW.has(name))
-  assert.deepEqual(others.sort(), ['browser_fill_secret', 'browser_upload', 'secrets_request'])
+  assert.deepEqual(others.sort(), ['browser_fill_secret', 'secrets_request'])
   for (const name of others) assert.equal((await preExecute({ name, args: {} })).kind, 'ask', name)
   reviewed.length = 0
   // Other tools still get the review.

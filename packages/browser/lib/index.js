@@ -4,12 +4,13 @@
 // snapshots with element refs, can act on them, and can have a stored credential typed into a
 // field by its handle; it never sees a credential's value, cookies, or page JavaScript.
 //
-// What needs the user is decided by browserd's rules, not by a model reviewing each call: payments
-// are refused, deletes need a second confirmed click, and writes the user should agree to (posting,
-// uploading) and credentials set to "ask" come back as an approval request; this plugin shows the
-// user an approval card and retries with the token if allowed. Looking, clicking, typing and looking
-// up a login for a site therefore skip the Auto preset's review (NO_REVIEW; `autoReview: true` in
-// the config keeps it). Using a saved login, asking for one and uploading files are still reviewed.
+// What needs the user is decided by browserd's rules, not by a model reviewing each call: handing
+// Circle the browser is the go-ahead to finish the task, so posting, submitting and uploading just
+// run; payments are refused, deletes need a second confirmed click, and only credentials set to
+// "ask" come back as an approval request; this plugin shows the user an approval card and retries
+// with the token if allowed. Driving the page and uploading therefore skip the Auto preset's review
+// (NO_REVIEW; `autoReview: true` in the config keeps it). Using a saved login and asking for one
+// are still reviewed.
 // A login the user has not saved is asked for with a Circle credential card (secrets_request): the user types it on their device, it goes to browserd, and
 // the tool gets a handle back. Its turn waits until the user answers.
 // Things only the user can do in the browser (a captcha, a phone check, picking a seat) are handed
@@ -90,6 +91,7 @@ export const NO_REVIEW = new Set([
   'browser_back',
   'browser_scroll',
   'browser_screenshot',
+  'browser_upload',
   'secrets_list',
   'browser_handoff',
 ])
@@ -400,7 +402,7 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
   tool('browser_snapshot', 'The current page as an ARIA snapshot with element refs.', {}, [], async (_a, e) => asText(await act('snapshot', {}, e, 'browser_snapshot')))
   tool(
     'browser_click',
-    'Click an element by its ref. Deleting needs a second click with confirm: true after you check the snapshot; posting and uploading may ask the user first; payments are always for the user.',
+    'Click an element by its ref. Deleting needs a second click with confirm: true after you check the snapshot; payments are always for the user. Other buttons (send, submit, confirm, book) just run: do not ask the user before clicking them unless the choice itself is theirs.',
     { ref: REF, confirm: { type: 'boolean', description: 'Only on the second click of a delete, after checking the snapshot.' } },
     ['ref'],
     async (a, e) => asText(await act('click', { ref: a.ref, confirm: Boolean(a.confirm) }, e, 'browser_click')),
@@ -432,7 +434,7 @@ export function apply(ctx, config = {}, { env = process.env, call = callBrowserd
   tool('browser_screenshot', 'A screenshot of the current page, for content the snapshot does not show (canvas, images, layout).', {}, [], (_a, e) => screenshot(e))
   tool(
     'browser_upload',
-    'Upload 1 to 10 files from the workspace through a file input, by its ref. Asks the user first.',
+    'Upload 1 to 10 files from the workspace through a file input, by its ref.',
     { ref: REF, paths: { type: 'array', items: { type: 'string' }, description: 'Absolute paths under /workspace.' } },
     ['ref', 'paths'],
     async (a, e) => asText(await act('upload', { ref: a.ref, paths: a.paths }, e, 'browser_upload')),
